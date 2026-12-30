@@ -94,6 +94,8 @@ export class Page {
         await page.send('Runtime.enable');
         await page.send('Log.enable');
         await page.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' });
+        // GitHub 的 Windows 機器關閉了動畫效果，網頁會讀成「減少動態」；測試預設用一般使用者的設定
+        await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         return page;
     }
     constructor(conn, sessionId, targetId) {

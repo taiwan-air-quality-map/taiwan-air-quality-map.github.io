@@ -79,7 +79,7 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
     const conf = await readJson('newyear-impact.json'), wind = await readJson('newyear-wind.json');
     const wait = ms => new Promise(r => setTimeout(r, ms)), reqs = [];
     const serve = obs => u => { reqs.push(u.pathname.split('/').pop()); return u.pathname.endsWith('newyear-wind.json') ? json({ ...wind, fetchedAt: '2026-12-31T15:20:00.000Z' }) : obs ? json(obs) : { status: 404, body: '' }; };
-    const at = (page, t) => page.evaluate(`(__setNow(${t}), NewYearImpact.tick(), document.getElementById('nyi-entry').hidden)`);
+    const at = (page, t) => page.evaluate(`(__setNow(${t}), NewYearCard.tick(), NewYearImpact.tick(), document.getElementById('nyi-entry').hidden)`);
 
     const page = await openPage(pages, { newyear: serve(null) });
     await page.waitFor(waitDone);
@@ -87,10 +87,10 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
     await motion('no-preference');
     const seen = [];
     for (const d of ['2026-12-29T23:59', '2026-12-30T00:00', '2026-12-31T20:00', '2027-01-07T23:00', '2027-01-08T00:00']) seen.push(!await at(page, Date.parse(`${d}:00+08:00`)));
-    check('跨年煙塵：側欄入口只在 12/30 到 1/7 出現；沒打開前不下載資料', seen.join() === 'false,true,true,true,false' && reqs.length === 0, JSON.stringify([seen, reqs]));
+    check('跨年煙塵：側欄入口只在 12/30 到 1/7 出現，12/31 由跨年卡片上的按鈕代替；沒打開前不下載資料', seen.join() === 'false,true,false,true,false' && reqs.length === 0, JSON.stringify([seen, reqs]));
 
     await at(page, NY - 2 * HOUR);
-    await page.evaluate(`document.getElementById('nyi-entry').click(); true`);
+    await page.evaluate(`(() => { const b = document.querySelector('#ny-card .ny-more'); b.focus(); b.click(); return true; })()`);
     await page.waitFor(`document.querySelectorAll('#nyi .nyi-list li').length === ${conf.sites.length}`);
     await page.waitFor(`/^00:|^23:/.test(document.querySelector('.nyi-bar output').textContent)`);
     const now = await page.evaluate(`({ text: document.querySelector('.nyi-side').innerText, marks: document.querySelectorAll('#nyi .nyi-site').length, playing: NewYearImpact.state.playing, src: NewYearImpact.state.wind.fetchedAt })`);
@@ -124,10 +124,11 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
         }
     }
     await page.setViewport(1366, 768);
-    const esc = await page.evaluate(`(document.querySelector('#nyi').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), { hidden: document.getElementById('nyi').hidden, body: document.body.classList.contains('nyi-open'), focus: document.activeElement.id })`);
-    check('跨年煙塵：Esc 關閉，焦點回到入口', esc.hidden && !esc.body && esc.focus === 'nyi-entry', JSON.stringify(esc));
+    const esc = await page.evaluate(`(document.querySelector('#nyi').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), { hidden: document.getElementById('nyi').hidden, body: document.body.classList.contains('nyi-open'), focus: document.activeElement.className })`);
+    check('跨年煙塵：Esc 關閉，焦點回到入口', esc.hidden && !esc.body && esc.focus === 'ny-more', JSON.stringify(esc));
     await page.setViewport(320, 568, true);
     await wait(300);
+    await at(page, Date.parse('2027-01-02T10:00:00+08:00'));
     const entry = await page.evaluate(`(() => { const r = document.getElementById('nyi-entry').getBoundingClientRect(); return { l: r.left, r: r.right, h: r.height }; })()`);
     check('跨年煙塵：320px 手機上側欄入口完整可見、好按', entry.l >= 0 && entry.r <= 320 && entry.r - entry.l > 200 && entry.h >= 44, JSON.stringify(entry));
     noErrors(page, '跨年煙塵');

@@ -21,6 +21,9 @@
             <div class="brand-text">TWIoT PM2.5</div>
             <div id="dynamic-greeting" class="wish-text">系統啟動中</div>
         </div>
+        <div id="ny-caption" class="ny-only" role="status"></div>
+        <button id="ny-sound" type="button" class="ny-only" aria-pressed="false">🔇 開聲音</button>
+        <button id="ny-impact" type="button" class="ny-only" hidden>看各地煙火的空品影響</button>
     </div>
     
     <div id="map-container">
@@ -53,8 +56,11 @@
             <div id="lunar-info">農曆計算中...</div>
         </div>
         
+        <!-- 跨年卡片：12/31 預告、1/1 重看煙火，其他日子不顯示 (newyear.js) -->
+        <div id="ny-card" class="ny-card aq-only" hidden></div>
         <!-- 跨年煙火的煙往哪飄：12/30 到 1/7 才出現 (newyear-impact.js) -->
         <button id="nyi-entry" type="button" class="nyi-entry aq-only" hidden>跨年煙火的煙往哪飄</button>
+
         <div class="control-panel">
             <div class="mode-switch" role="group" aria-label="資料種類">
                 <button id="mode-air" type="button" aria-pressed="true">空品</button>
@@ -139,6 +145,7 @@
             integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
     <script src="holidays.js"></script>
     <script src="solar-terms.js"></script>
+    <script src="newyear.js"></script>
     <script src="scripts.js"></script>
     <script src="rain.js"></script>
     <script src="rose.js"></script>

@@ -6,7 +6,7 @@
 //   不確定：每顆粒子的風向、風速、預報到的時間都隨機偏一點，另加小尺度亂流；粒子散得越開，表示方向越沒把握。
 //   不算：地形、建築、下雨沖刷、煙火數量。所以只看方向和遠近，不寫濃度。
 // 算式都是純函式，Node 也能跑 (tests、tools/analysis/newyear_check.mjs)。
-const NewYearImpact = (() => {
+var NewYearImpact = (() => {   // 用 var：newyear.js 用 window 上有沒有這個名字決定要不要顯示入口
     // 都是起始值，不是法規或文獻值
     const N = 240;                    // 每場的粒子數
     const HOURS = 3, STEP_MIN = 10;   // 追 3 小時，每 10 分鐘一格
@@ -440,7 +440,7 @@ const NewYearImpact = (() => {
         if (!root || root.hidden) return;
         pause(); root.hidden = true; document.body.classList.remove('nyi-open');
         if (location.hash === '#fireworks') history.replaceState(null, '', location.pathname + location.search);
-        (before && before !== document.body ? before : document.getElementById('nyi-entry'))?.focus();
+        (before && before !== document.body ? before : document.querySelector('#nyi-entry:not([hidden]), #ny-card:not([hidden]) .ny-more'))?.focus();
     }
 
     // 入口：12/30 到 1/7 出現在側欄；跨年卡片上已有同樣的按鈕時不重複
