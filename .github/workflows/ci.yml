@@ -45,6 +45,8 @@ jobs:
             02_data/screenshot_national_3*.png
             02_data/screenshot_upwind_*.png
             02_data/screenshot_newyear_show_*.png
+            02_data/screenshot_guide_*.png
+            02_data/onboarding_check.csv
           if-no-files-found: warn
           retention-days: 14
 
@@ -90,7 +92,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js styles.css newyear.js holidays.js solar-terms.js _site/
+          cp index.html scripts.js rain.js rose.js upwind.js styles.css newyear.js guide.js holidays.js solar-terms.js _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5

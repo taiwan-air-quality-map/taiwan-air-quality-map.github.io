@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TWIoT PM2.5 v3.19.0</title>
+    <title>TWIoT PM2.5 v3.21.0</title>
     <link rel="icon" href="data:," />
     <!-- 第三方套件鎖定版本並加 SRI；升級時需同步更新 integrity -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -30,20 +30,30 @@
         <div id="stale-banner" class="map-stale-banner" role="alert" style="display:none;"></div>
         <div id="rain-banner" class="map-stale-banner rain-only" role="alert" style="display:none;"></div>
         <div id="map"></div>
+        <button id="help-btn" type="button" aria-label="使用說明" title="使用說明">?</button>
+        <!-- 第一次進站的一句提示：什麼時候出現由 guide.js 決定 -->
+        <div id="tip" class="aq-only" hidden>
+            <span id="tip-text" role="status"></span>
+            <button id="tip-close" type="button" aria-label="關閉提示">×</button>
+        </div>
         <div id="legend-window" class="map-floating-legend">
-            <div class="legend-header" id="legend-trigger"><span>指標圖例</span> <span>▼</span></div>
+            <button id="legend-trigger" class="legend-header" type="button" aria-expanded="true" aria-controls="legend-body"><span>指標圖例</span> <span class="legend-caret" aria-hidden="true">▼</span></button>
             <div id="legend-body">
                 <div id="rain-legend" class="rain-only"></div>
                 <div class="aq-only">
-                <div class="legend-item"><span class="dot green"></span> 良好 (0-35)</div>
-                <div class="legend-item"><span class="dot yellow"></span> 普通 (36-75)</div>
-                <div class="legend-item"><span class="dot orange"></span> 不良 (76-150)</div>
-                <div class="legend-item"><span class="dot red"></span> 危害 (151+)</div>
-                <div class="legend-item"><span class="dot gray"></span> 異常／離線／過期</div>
-                <div class="legend-item"><span class="dot national"></span> 黑框大圓：環境部國家測站</div>
+                <table class="legend-table">
+                    <thead><tr><td></td><th scope="col"><span class="dot national"></span>大圓 AQI</th><th scope="col">小點 PM2.5</th></tr></thead>
+                    <tbody>
+                    <tr><td><span class="dot green"></span></td><td>0–50<br>良好</td><td>12.4 以下</td></tr>
+                    <tr><td><span class="dot yellow"></span></td><td>51–100<br>普通</td><td>12.5–30.4</td></tr>
+                    <tr><td><span class="dot orange"></span></td><td>101–150<br>對敏感族群不健康</td><td>30.5–50.4</td></tr>
+                    <tr><td><span class="dot red"></span></td><td>151 以上<br>對所有族群不健康</td><td>50.5 以上</td></tr>
+                    <tr><td><span class="dot gray"></span></td><td colspan="2">異常／離線／過期</td></tr>
+                    </tbody>
+                </table>
+                <div class="legend-item legend-note">大圓是國家測站，看適不適合活動；小點是感測器（μg/m³），只看哪裡相對高</div>
                 <div class="legend-item"><svg class="legend-arrow" viewBox="0 0 12 14" aria-hidden="true"><path d="M4.5 0v7H1l5 7 5-7H7.5V0z" fill="#111"/></svg> 風吹去的方向（北風朝下）</div>
                 <div class="legend-item"><span class="legend-wedge"></span> 上風範圍（點大圓後出現）</div>
-                <div class="legend-item legend-note">小點依 PM2.5（上列數字）；大圓依 AQI（50／100／150 分界）</div>
                 </div>
             </div>
         </div>
@@ -75,8 +85,8 @@
 
             <div class="sync-toggle-group aq-only">
                 <div class="sync-toggle-box">
-                    <label class="switch"><input type="checkbox" id="auto-play-check" checked><span class="slider"></span></label>
-                    <span id="play-status">系統待命</span>
+                    <label class="switch"><input type="checkbox" id="auto-play-check" aria-label="自動輪播"><span class="slider"></span></label>
+                    <span id="play-status">輪播暫停</span>
                 </div>
                 <label class="national-toggle"><input type="checkbox" id="national-check" checked> 顯示環境部國家測站</label>
             </div>
@@ -87,14 +97,14 @@
                     <select id="city-select"><option value="所有">所有縣市</option></select>
                 </div>
                 <div class="control-group">
-                    <label>品質過濾</label>
+                    <label for="quality-select">小點 PM2.5（μg/m³）</label>
                     <select id="quality-select">
-                        <option value="所有">所有等級</option>
-                        <option value="良好">良好</option>
-                        <option value="普通">普通</option>
-                        <option value="不良">不良</option>
-                        <option value="危害">危害</option>
-                        <option value="異常">異常</option>
+                        <option value="所有">所有濃度</option>
+                        <option value="良好">12.4 以下</option>
+                        <option value="普通">12.5–30.4</option>
+                        <option value="不良">30.5–50.4</option>
+                        <option value="危害">50.5 以上</option>
+                        <option value="異常">異常／過期</option>
                     </select>
                 </div>
             </div>
@@ -130,13 +140,16 @@
 
     <div id="chart-floating-window" class="floating-window" style="display:none;">
         <div class="window-header">
-            <span>📊 全台分佈 (點長條篩選 / 點白處重置)</span>
+            <span>📊 小點 PM2.5 站數 (點長條篩選 / 點白處重置)</span>
             <div id="chart-close" class="close-x">×</div>
         </div>
         <div class="window-content" style="height: 300px;">
             <canvas id="station-chart"></canvas>
         </div>
     </div>
+
+    <!-- 使用說明：內容由 guide.js 產生；網址加 #help 可直接打開 -->
+    <dialog id="help" aria-labelledby="help-title"></dialog>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
@@ -147,5 +160,6 @@
     <script src="rain.js"></script>
     <script src="rose.js"></script>
     <script src="upwind.js"></script>
+    <script src="guide.js"></script>
 </body>
 </html>
