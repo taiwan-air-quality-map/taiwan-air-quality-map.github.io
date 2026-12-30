@@ -91,7 +91,7 @@ const AirClock = (() => {
         root.append(nowMark, chosen, ...mid);
 
         const show = h => {
-            const k = s.lean[h], label = k ? `${k > 0 ? '▲' : '▼'} 通常${words[k > 0 ? 0 : 1]}` : level === 'short' ? `不足 ${MIN_YEARS} 年` : '差別不明顯';
+            const k = s.lean[h], label = k ? `${k > 0 ? '▲' : '▼'} 通常${words[k > 0 ? 0 : 1]}` : level === 'short' ? `資料不足 ${MIN_YEARS} 年` : '差別不明顯';
             chosen.setAttribute('d', ring(h - 0.5, h + 0.5, R0, R1));
             [`${h === state.now ? '現在 ' : ''}${h} 時`, pct(s.share[h]), '過去 AQI 超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
             root.setAttribute('aria-valuenow', h);
@@ -155,7 +155,7 @@ const AirClock = (() => {
             const s = doc.seasons[state.key], v = verdict(doc, state.key), ym = d => d.slice(0, 7).replace('-', '/');
             for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.season === state.key));
             const legend = node('div', 'ac-legend');
-            for (const [kind, t] of v.level === 'short' ? [['even', `不足 ${MIN_YEARS} 年，不分較差較好`]] : [['worse', `▲ 通常${v.words[0]}`], ['better', `▼ 通常${v.words[1]}`], ['even', '差別不明顯']]) { const i = node('span', `ac-key ac-${kind}`, t); legend.append(i); }
+            for (const [kind, t] of v.level === 'short' ? [['even', `資料不足 ${MIN_YEARS} 年，不分較差較好`]] : [['worse', `▲ 通常${v.words[0]}`], ['better', `▼ 通常${v.words[1]}`], ['even', '差別不明顯']]) { const i = node('span', `ac-key ac-${kind}`, t); legend.append(i); }
             const notice = node('p', 'ac-notice');
             notice.append(node('strong', '', NOTICE), node('span', '', `資料 ${ym(doc.period_start)}–${ym(doc.period_end)}，這一季共 ${s.n.toLocaleString('en-US')} 小時`));
             body.replaceChildren(

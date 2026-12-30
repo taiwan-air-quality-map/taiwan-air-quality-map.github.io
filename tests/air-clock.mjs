@@ -104,7 +104,7 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
     const xindian = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/4.json')).json(), { season: 'spring' }); return box.querySelector('.ac-o3')?.textContent ?? ''; })()`);
     check('空氣時鐘：較差的時段主要是臭氧時，說明是前 8 小時平均', xindian.includes('16–20 時') && xindian.includes('60% 主要是臭氧') && xindian.includes('前 8 小時平均'), xindian);
     const lugu = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/203.json')).json(), { season: 'winter' }); return box.textContent; })()`);
-    check('空氣時鐘：搬過家、不足三年的站說明原因，不寫較差或較好', lugu.includes('資料還不夠下結論') && lugu.includes('測站搬過家') && lugu.includes('不足 3 年') && !/通常|差別不明顯/.test(lugu.split('怎麼看')[0]), lugu.slice(0, 200));
+    check('空氣時鐘：搬過家、不足三年的站說明原因，不寫較差或較好', lugu.includes('資料還不夠下結論') && lugu.includes('測站搬過家') && lugu.includes('資料不足 3 年') && !/通常|差別不明顯/.test(lugu.split('怎麼看')[0]), lugu.slice(0, 200));
     // 跨年畫面出現時自動關掉，不擋住倒數
     await page.evaluate(open);
     const ny = await page.evaluate(`(async () => { const d = document.querySelector('.ac-dialog'), before = d.open; previewNewYear(); await new Promise(r => setTimeout(r, 300)); const after = d.open; endNewYear(); return { before, after }; })()`);
