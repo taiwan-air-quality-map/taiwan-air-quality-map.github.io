@@ -22,7 +22,8 @@ body { margin: 0; display: flex; height: 100vh; font-family: "Microsoft JhengHei
 .modal-overlay.new-year .wish-text { font-size: clamp(60px, min(40vw, 45vh), 200px); text-align: center; padding: 0 12px; }
 .modal-overlay.new-year.celebrate .wish-text { font-size: clamp(30px, min(9vw, 20vh), 96px); white-space: nowrap; }
 /* 煙火秀：橫向文字在左上、台灣在右；直向文字在上、台灣在下。位置和 newyear.js 的 layout() 對應 */
-.modal-overlay.new-year.celebrate .happy-new-year-content { position: absolute; left: 5%; top: 16%; width: 40%; }
+.modal-overlay.new-year .happy-new-year-content { position: absolute; left: 5%; width: 40%; }
+.modal-overlay.new-year.celebrate .happy-new-year-content { top: 16%; }
 .modal-overlay.new-year.celebrate .wish-text { font-size: clamp(22px, min(5vw, 12vh), 72px); padding: 0; }
 .modal-overlay.new-year.celebrate .brand-text { font-size: clamp(13px, 1.6vw, 22px); letter-spacing: 3px; margin-bottom: 6px; }
 .modal-overlay.new-year .happy-new-year-content { text-shadow: 0 0 14px #02040c, 0 0 4px #02040c; }
@@ -36,7 +37,8 @@ body { margin: 0; display: flex; height: 100vh; font-family: "Microsoft JhengHei
 @media (orientation: portrait) {
     .modal-overlay.new-year .close-btn { top: 16px; right: 12px; padding: 9px 16px; font-size: 14px; }
     #ny-sound { top: 16px; left: 12px; }
-    .modal-overlay.new-year.celebrate .happy-new-year-content { left: 0; width: 100%; top: 9%; }
+    .modal-overlay.new-year .happy-new-year-content, .modal-overlay.new-year.celebrate .happy-new-year-content { left: 0; width: 100%; top: 9%; }
+    .modal-overlay.new-year:not(.celebrate) .wish-text { font-size: clamp(60px, min(40vw, 20vh), 200px); line-height: 1.15; }
     .modal-overlay.new-year.celebrate .wish-text { font-size: clamp(22px, min(9vw, 5vh), 60px); }
     .modal-overlay.new-year.celebrate .brand-text { margin-bottom: 2px; }
     #ny-impact { left: 50%; top: 93.5%; padding: 8px 16px; font-size: 13px; }

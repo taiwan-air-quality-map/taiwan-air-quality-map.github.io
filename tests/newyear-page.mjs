@@ -56,7 +56,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
             return { on: newYear.active, from: (newYear.showFrom - newYear.target) / 1000, len: (newYear.endAt - newYear.showFrom) / 1000 }; })()`);
         check('00:00 後 3 分鐘內才進站：煙火秀從頭放，至少 1 分鐘', late.on && late.from === 150 && late.len === 60, JSON.stringify(late));
         // 雨量模式：地圖上沒有國家測站，光點不飛
-        const rain = await page.evaluate(`(() => { document.body.classList.add('rain-mode'); ${setNow('2028-01-01T00:02:40+08:00')} closeStartModal(); const r = !document.getElementById('ny-landing'); document.body.classList.remove('rain-mode'); return r; })()`);
+        const rain = await page.evaluate(`(() => { document.getElementById('ny-landing')?.remove(); document.body.classList.add('rain-mode'); ${setNow('2028-01-01T00:02:40+08:00')} closeStartModal(); const r = !document.getElementById('ny-landing'); document.body.classList.remove('rain-mode'); return r; })()`);
         check('雨量模式關閉煙火秀：直接回到雨量地圖', rain);
         const snd = await page.evaluate(`(() => { ${setNow('2028-06-01T12:00:00+08:00')} previewNewYear(); const b = document.getElementById('ny-sound'); const a = [b.getAttribute('aria-pressed'), getComputedStyle(b).display]; b.click(); const c = b.getAttribute('aria-pressed'); closeStartModal(); return [...a, c, b.getAttribute('aria-pressed')]; })()`);
         check('聲音預設關閉，按了才開，結束後關掉', snd[0] === 'false' && snd[1] !== 'none' && snd[2] === 'true' && snd[3] === 'false', JSON.stringify(snd));
