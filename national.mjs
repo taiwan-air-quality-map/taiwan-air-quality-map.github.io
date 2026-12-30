@@ -14,9 +14,19 @@ async function station(id) {
     let cur = '2023-11-30 23:00';
     for (;;) {
         if (stop || calls >= cap) { stop = true; console.log(`停止：${id} 未完成，已呼叫 ${calls}`); return; }
-        calls++;
-        const raw = await download('aqx_p_488', `&limit=1000&offset=0&sort=datacreationdate%20asc&filters=${encodeURIComponent(`siteid,EQ,${id}|datacreationdate,GR,${cur}`)}`);
-        const got = Array.isArray(raw) ? raw : raw.records ?? [], before = rows.size;
+        // 同時或連續查詢時，API 偶爾回別站的資料或提早結束的短頁：每頁都核對站號和是否到底，不對就重抓
+        let got = [];
+        for (let i = 0; i < 6; i++) {
+            calls++;
+            const raw = await download('aqx_p_488', `&limit=1000&offset=0&sort=datacreationdate%20asc&filters=${encodeURIComponent(`siteid,EQ,${id}|datacreationdate,GR,${cur}`)}`);
+            got = Array.isArray(raw) ? raw : raw.records ?? [];
+            const right = got.every(r => String(r.siteid) === id), full = got.length === 1000 || (got.length > 0 && norm(got.at(-1).datacreationdate) >= '2026-11-30 23:00');
+            if (right && full) break;
+            console.log(`重抓 ${id} ${cur}：${got.length} 筆，站號${right ? '對' : '錯'}`);
+            if (i === 5) throw new Error(`${id} ${cur} 重抓 6 次仍不對`);
+            await new Promise(r => setTimeout(r, 3000));
+        }
+        const before = rows.size;
         for (const r of got) {
             const t = norm(r.datacreationdate);
             if (t < FROM || t >= END || rows.has(t)) continue;
@@ -29,9 +39,9 @@ async function station(id) {
         cur = last;
     }
     await writeFile(`raw/${id}.json.gz`, gzipSync(JSON.stringify({ id, cols: ['t', ...COLS], sites, rows: [...rows.values()] })));
-    console.log(id, rows.size, '累計呼叫', calls, sites.length > 1 ? JSON.stringify(sites.slice(0, 4)) : '');
+    console.log(id, rows.size, '累計呼叫', calls, sites.length > 1 ? JSON.stringify(sites.slice(0, 6)) : '');
 }
 const queue = [...ids];
-try { await Promise.all([1, 2, 3].map(async () => { while (queue.length && !stop) await station(queue.shift()); })); }
+try { await Promise.all([1].map(async () => { while (queue.length && !stop) await station(queue.shift()); })); }
 catch (e) { stop = true; console.log('::error::', String(e.message).slice(0, 200)); process.exitCode = 1; }
 console.log('總呼叫', calls);
