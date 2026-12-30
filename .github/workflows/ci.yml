@@ -91,7 +91,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js styles.css newyear.js holidays.js solar-terms.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
+          cp index.html scripts.js rain.js rose.js upwind.js styles.css newyear.js newyear-sound.js holidays.js solar-terms.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5
