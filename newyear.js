@@ -357,8 +357,8 @@ const NewYearShow = (() => {
         const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), wet = ctx.createConvolver(), wetGain = ctx.createGain();
         wet.buffer = buffer(2.4, 2, t => (r() * 2 - 1) * Math.exp(-t * 2.6));
         wetGain.gain.value = 0.55;
-        master.gain.value = 0.85;
-        limit.threshold.value = -14; limit.ratio.value = 8; limit.attack.value = 0.004; limit.release.value = 0.25;
+        master.gain.value = 1.5;
+        limit.threshold.value = -16; limit.ratio.value = 12; limit.attack.value = 0.004; limit.release.value = 0.25;
         wet.connect(wetGain).connect(master);
         master.connect(limit).connect(ctx.destination);
         return { ctx, noise, crackle, master, wet };
@@ -391,22 +391,24 @@ const NewYearShow = (() => {
         src.stop(when + dur + 0.05);
     }
 
-    // size 0～1：大發的低、響、拖得久，小發的像在遠處
+    // size 0～1：大發的低、響、拖得久，小發的像在遠處。
+    // 主體放在中頻 (300～3000 Hz)，手機喇叭放不出低音也聽得到
     function boom(rig, when, size, pan, sparkle, seed) {
-        const r = rng(seed), o = rig.ctx.createOscillator(), g = envelope(rig, when, 0.55 * size, 0.006, 0.28 + 0.5 * size);
-        const top = 120 - 45 * size + r() * 25;
+        const r = rng(seed), o = rig.ctx.createOscillator(), g = envelope(rig, when, 0.5 * size, 0.006, 0.25 + 0.4 * size);
         o.type = 'sine';
-        o.frequency.setValueAtTime(top, when);
-        o.frequency.exponentialRampToValueAtTime(34 + r() * 8, when + 0.3);
+        o.frequency.setValueAtTime(125 - 45 * size + r() * 25, when);
+        o.frequency.exponentialRampToValueAtTime(36 + r() * 8, when + 0.28);
         o.connect(g);
         send(rig, g, pan, 0.9);
         o.start(when);
-        o.stop(when + 0.9);
-        noiseVoice(rig, rig.noise, 'lowpass', 700 + 1500 * size, 110, 0.35 + 0.4 * size, 0.4, when, 0.62 * size, 0.004, 0.45 + 0.9 * size, pan, 0.75, r() * 1.2);
-        if (sparkle > 0) noiseVoice(rig, rig.crackle, 'highpass', 1800, 2600, 1, 0.5, when + 0.22 + r() * 0.12, 0.3 * sparkle, 0.12, 1.5, pan, 0.8);
+        o.stop(when + 0.8);
+        // 爆開的脆響、往下沉的轟聲
+        noiseVoice(rig, rig.noise, 'bandpass', 1700 + 900 * r(), 700, 0.12, 0.7, when, 1.1 * size, 0.003, 0.1 + 0.12 * size, pan, 0.85, r() * 1.2);
+        noiseVoice(rig, rig.noise, 'lowpass', 1800 + 2200 * size, 260, 0.5 + 0.5 * size, 0.5, when, 1.25 * size, 0.005, 0.6 + 1.1 * size, pan, 0.8, r() * 1.2);
+        if (sparkle > 0) noiseVoice(rig, rig.crackle, 'highpass', 1500, 2400, 1, 0.5, when + 0.22 + r() * 0.12, 1.1 * sparkle, 0.12, 1.6, pan, 0.8);
     }
-    const whoosh = (rig, when, pan, seed) => noiseVoice(rig, rig.noise, 'bandpass', 420, 1500, RISE_S, 1.6, when, 0.035, RISE_S * 0.7, RISE_S + 0.08, pan, 0.6, rng(seed)() * 1.5);
-    const tick = (rig, when) => noiseVoice(rig, rig.noise, 'bandpass', 950, 620, 0.05, 5, when, 0.3, 0.003, 0.09, 0, 0.9);
+    const whoosh = (rig, when, pan, seed) => noiseVoice(rig, rig.noise, 'bandpass', 500, 1900, RISE_S, 2, when, 0.12, RISE_S * 0.7, RISE_S + 0.08, pan, 0.6, rng(seed)() * 1.5);
+    const tick = (rig, when) => noiseVoice(rig, rig.noise, 'bandpass', 1100, 700, 0.05, 3, when, 1.6, 0.003, 0.11, 0, 0.9);
     const panOf = s => (s.lng - 120.7) * 0.55;
 
     // 在 (a, b] 之間該響的聲音；at(t) 把演出時間換成音訊時間
@@ -416,7 +418,7 @@ const NewYearShow = (() => {
         scene.stations.forEach((s, i) => {
             if (hit(s.at - RISE_S) && i % 2 === 0) whoosh(rig, at(s.at - RISE_S), panOf(s), 300 + i);
             // 大小和間隔都不規則，才不會像節拍器
-            if (hit(s.at)) boom(rig, at(s.at) + rng(900 + i)() * 0.09, 0.16 + rng(500 + i)() ** 2 * 0.34, panOf(s), s.kind === 'willow' ? 0.32 : 0.1, 500 + i);
+            if (hit(s.at)) boom(rig, at(s.at) + rng(900 + i)() * 0.09, 0.12 + rng(500 + i)() ** 3 * 0.5, panOf(s), s.kind === 'willow' ? 0.32 : 0.1, 500 + i);
             if (hit(s.volley) && i % 4 === 0) boom(rig, at(s.volley) + rng(950 + i)() * 0.12, 0.28, panOf(s), 0.3, 700 + i);
         });
         scene.big.forEach((g, i) => { if (hit(g.at)) boom(rig, at(g.at), 1, g.tip ? 0 : (g.x - 0.5) * 1.4, 0.7, 60 + i); });
