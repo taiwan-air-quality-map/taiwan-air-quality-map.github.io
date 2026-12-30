@@ -1,0 +1,28 @@
+# 一次性：用真實資料替分支 claude/air-clock 截手機畫面，放回這個分支。不合併、不部署。
+name: 空氣時鐘預覽截圖
+on:
+  push:
+    branches: [claude/air-clock-data]
+permissions: {}
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: claude/air-clock
+          path: site
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node shots.mjs
+      - shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add shots && git commit -qm '預覽截圖' && git push -q

@@ -1,0 +1,28 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { startServer } from './site/tests/lib/server.mjs';
+import { launchBrowser } from './site/tests/lib/cdp.mjs';
+await mkdir('shots', { recursive: true });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const server = await startServer('site'), b = await launchBrowser(), p = await b.newPage();
+const size = (w, h, mobile = true) => p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+const shot = async n => { await writeFile(`shots/${n}.png`, await p.screenshot()); console.log(n); };
+await size(390, 844);
+await p.goto(server.url);
+await p.evaluate(`document.getElementById('auto-play-check').checked = false; closeStartModal(); true`);
+await p.waitFor(`nationalMarkers.has('moenv-54')`);
+await p.evaluate(`map.setView([22.6748, 120.2929], 12, { animate: false }); true`);
+await wait(4000);
+await p.evaluate(`nationalMarkers.get('moenv-54').openPopup(); true`);
+await wait(3000);
+await shot('popup');
+await p.evaluate(`document.querySelector('.ac-open').click(); true`);
+await p.waitFor(`!!document.querySelector('.ac-dial')`);
+await wait(500);
+for (const s of ['winter', 'spring', 'summer', 'autumn']) { await p.evaluate(`document.querySelector('[data-season=${s}]').click(); document.querySelector('.ac-dialog').scrollTop = 0; true`); await wait(200); await shot(s); }
+await p.evaluate(`document.querySelector('[data-season=winter]').click(); document.querySelectorAll('.ac-dialog summary').forEach(s => s.click()); document.querySelector('.ac-dialog').scrollTop = 620; true`);
+await wait(300); await shot('details');
+await p.evaluate(`document.querySelectorAll('.ac-dialog summary').forEach(s => s.click()); document.querySelector('.ac-dialog').scrollTop = 0; true`);
+await size(320, 568); await wait(300); await shot('winter-320');
+await size(1280, 800, false); await wait(800); await shot('winter-1280');
+console.log('errors', JSON.stringify(p.errors));
+await b.close(); await server.close(); process.exit(0);
