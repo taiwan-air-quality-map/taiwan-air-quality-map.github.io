@@ -1225,26 +1225,25 @@ function updateCityDropdown(rebuild = false) {
 
 function closeStartModal() {
     if (newYear.active) {
-        newYear.dismissed = newYear.year;   // 使用者關掉跨年畫面：今年不再自動開啟
-        stopNewYearTimer();
-        newYear.active = false;
-        restoreModalText();
-    } else {
-        // 元旦 00:00 之後才關掉開場視窗：開場畫面已顯示元旦與煙火，不再跳出第二次慶祝
-        const win = newYearWindow(Date.now());
-        if (win && Date.now() >= win.target) newYear.dismissed = win.year;
+        if (!newYear.preview) newYear.dismissed = newYear.year;   // 使用者關掉跨年畫面：今年不再自動開啟
+        endNewYear();
+        return;
     }
     document.getElementById('modal').style.display = 'none';
     stopFireworks();
 }
 
 // --- 跨年倒數與煙火 (台灣時間) ---
-// 已進入地圖時，元旦前 10 秒全螢幕大倒數，00:00 放煙火並顯示新年快樂，3 分鐘後自動回到地圖。
-// 開場視窗還開著時不另外啟動 (開場畫面本身已有煙火與元旦文字)；使用者關掉後當年不再開啟。
+// 元旦前 10 秒全螢幕大倒數，00:00 放台灣煙火秀 (newyear.js) 並顯示新年快樂，3 分鐘後自動回到地圖。
+// 開場視窗還開著時直接換成倒數，深夜才進站的人也看得到；使用者關掉後當年不再開啟。
+// 00:00 之後 3 分鐘內才進站：煙火秀從頭放，至少看得到 1 分鐘。
+// 預演／重看：previewNewYear() 或網址加 #newyear，流程完全相同，只是把零點設在 10 秒後，不影響真正的跨年。
 const NY_COUNTDOWN_MS = 10 * 1000;
 const NY_CELEBRATE_MS = 3 * 60 * 1000;
+const NY_MIN_SHOW_MS = 60 * 1000;
+const NY_LATE_MS = 3 * 1000;   // 晚這麼久以上才開始，就從頭放
 const NY_TICK_MS = 200;   // 倒數期間較密的更新，避免秒數跳號
-const newYear = { active: false, target: null, year: null, fired: false, dismissed: null, timer: null };
+const newYear = { active: false, preview: false, target: null, year: null, showFrom: null, endAt: null, fired: false, dismissed: null, timer: null };
 const MODAL_TEXT = { brand: null, close: null };   // 第一次跨年時從 index.html 讀取原文字，結束後還原
 
 // 回傳目前落在倒數或慶祝區間內的元旦 (UTC 毫秒)，否則 null
@@ -1259,30 +1258,43 @@ function newYearWindow(nowMs) {
 
 function checkNewYear(nowMs) {
     const win = newYearWindow(nowMs);
-    if (!win) {
-        if (newYear.active) endNewYear();
-        return;
+    if (newYear.active) {
+        const over = nowMs >= newYear.endAt || nowMs < newYear.target - NY_COUNTDOWN_MS;
+        if (!over && !(newYear.preview && win)) { renderNewYear(nowMs); return; }
+        endNewYear();   // 時間到；或預演到一半，真正的倒數開始了，讓給真的
     }
-    if (!newYear.active) {
-        if (newYear.dismissed === win.year || isModalOpen()) return;
-        startNewYear(win);
-    }
+    if (!win || newYear.dismissed === win.year) return;
+    startNewYear(win, nowMs);
     renderNewYear(nowMs);
 }
 
-function startNewYear(win) {
-    Object.assign(newYear, { active: true, target: win.target, year: win.year, fired: false });
+function previewNewYear() {
+    if (newYear.active) return;
+    const now = Date.now();
+    const { year, month } = twParts(now);
+    startNewYear({ target: now + NY_COUNTDOWN_MS, year: month <= 6 ? year : year + 1 }, now, true);
+    checkNewYear(now);
+}
+
+function startNewYear(win, nowMs, preview = false) {
+    const showFrom = nowMs - win.target > NY_LATE_MS ? nowMs : win.target;
+    Object.assign(newYear, { active: true, preview, target: win.target, year: win.year, showFrom, fired: false,
+                             endAt: preview ? win.target + NY_MIN_SHOW_MS : Math.max(win.target + NY_CELEBRATE_MS, showFrom + NY_MIN_SHOW_MS) });
     const modal = document.getElementById('modal');
     if (MODAL_TEXT.brand === null) {
         MODAL_TEXT.brand = modal.querySelector('.brand-text').textContent;
         MODAL_TEXT.close = modal.querySelector('.close-btn').textContent;
     }
-    // 清掉開場煙火停止時留在 canvas 上的最後一格
+    // 停掉開場煙火，並清掉停在 canvas 上的最後一格
+    stopFireworks();
     const canvas = document.getElementById('fireworks-canvas');
     if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     modal.classList.add('new-year');
     modal.style.display = 'flex';
     document.querySelector('#modal .close-btn').textContent = '回到地圖 ×';
+    if (canvas && typeof NewYearShow === 'object') {
+        NewYearShow.start(canvas, { recs: national.recs, year: newYear.year, clock: () => (Date.now() - newYear.showFrom) / 1000 });
+    }
     stopNewYearTimer();
     newYear.timer = setInterval(() => checkNewYear(Date.now()), NY_TICK_MS);
 }
@@ -1291,18 +1303,36 @@ function renderNewYear(nowMs) {
     const remaining = newYear.target - nowMs;
     const brand = document.querySelector('#modal .brand-text');
     const greet = document.getElementById('dynamic-greeting');
+    const tag = !newYear.preview ? '' : twParts(nowMs).month <= 6 ? '（重看）' : '（預演）';   // 預演的畫面被截圖也不會被當成真的
+    if (typeof NewYearShow === 'object') NewYearShow.refresh(national.recs);   // 測站資料在倒數途中才到
+    renderNewYearCaption(nowMs);
     if (remaining > 0) {
-        brand.textContent = `跨年倒數 ${newYear.year}`;
+        brand.textContent = `跨年倒數 ${newYear.year}${tag}`;
         greet.textContent = String(Math.ceil(remaining / 1000));
         return;
     }
-    brand.textContent = MODAL_TEXT.brand;
+    brand.textContent = MODAL_TEXT.brand + tag;
     greet.textContent = `${newYear.year} 新年快樂`;
     document.getElementById('modal').classList.add('celebrate');
     if (!newYear.fired) {
         newYear.fired = true;
-        initFireworks();
+        if (typeof NewYearShow !== 'object') initFireworks();   // newyear.js 沒載入：放原本的煙火
     }
+}
+
+// 煙火下方的說明：先說怎麼看，放完一輪後列出這一刻各等級的站數
+function renderNewYearCaption(nowMs) {
+    const el = document.getElementById('ny-caption');
+    if (!el || typeof NewYearShow !== 'object') return;
+    const scene = NewYearShow.scene();
+    const t = (nowMs - newYear.showFrom) / 1000;
+    let text = '';
+    if (scene && t >= 0) {
+        if (!scene.real) text = '測站資料還沒載入，先放金色煙火';
+        else if (t < NewYearShow.FINALE_S) text = '每一發是一座國家測站，顏色是它現在的空品';
+        else text = `此刻全台 ${scene.stations.length} 座測站：${qualityLevels.filter(l => scene.count[l]).map(l => `${l} ${scene.count[l]}`).join('、')}（${formatTW(national.latest).slice(-5)} 資料）`;
+    }
+    if (el.textContent !== text) el.textContent = text;
 }
 
 function endNewYear() {
@@ -1311,6 +1341,19 @@ function endNewYear() {
     restoreModalText();
     document.getElementById('modal').style.display = 'none';
     stopFireworks();
+    if (typeof NewYearShow === 'object') NewYearShow.stop(newYearLanding());
+}
+
+// 煙火結束時光點飛回地圖上的測站圓點；雨量模式或國家測站沒顯示時不飛
+function newYearLanding() {
+    if (document.body.classList.contains('rain-mode')) return null;
+    const box = map.getContainer().getBoundingClientRect();
+    return id => {
+        const m = nationalMarkers.get(id);
+        if (!m || !nationalLayer.hasLayer(m)) return null;
+        const p = map.latLngToContainerPoint(m.getLatLng());
+        return p.x < 0 || p.y < 0 || p.x > box.width || p.y > box.height ? null : [box.left + p.x, box.top + p.y];
+    };
 }
 
 function stopNewYearTimer() {
@@ -1399,8 +1442,9 @@ function initFireworks() {
 window.onload = () => {
     // 1. 優先：啟動 UI 相關 (時鐘、煙火)，讓用戶覺得系統反應快
     updateClocks();
-    initFireworks();
+    if (!newYear.active) initFireworks();
     setInterval(updateClocks, 1000);
+    if (location.hash === '#newyear') previewNewYear();
 
     // 2. 異步：開始抓資料 (不會卡住畫面)
     fetchData();

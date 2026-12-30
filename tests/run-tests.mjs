@@ -14,6 +14,7 @@ import { locateChecks } from './locate.mjs';
 import { windToolChecks } from './wind-tool.mjs';
 import { windPageChecks } from './wind-page.mjs';
 import { countyFrameChecks } from './county-frame.mjs';
+import { newYearChecks, newYearScreenshots } from './newyear-page.mjs';
 import { rainToolChecks } from './rain-tool.mjs';
 import { rainForecastChecks } from './rain-forecast-tool.mjs';
 import { rainPageChecks, rainLayoutChecks } from './rain-page.mjs';
@@ -95,8 +96,8 @@ try {
     {
         const html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
         const readme = await readFile(path.join(ROOT, 'README.md'), 'utf8');
-        check('index.html 標題為 v3.18.1', /<title>[^<]*v3\.18\.1<\/title>/.test(html));
-        check('README 版本與標題一致 (v3.18.1)', /^# .*v3\.18\.1/m.test(readme));
+        check('index.html 標題為 v3.19.0', /<title>[^<]*v3\.19\.0<\/title>/.test(html));
+        check('README 版本與標題一致 (v3.19.0)', /^# .*v3\.19\.0/m.test(readme));
         const sris = await cdnSriMap();
         for (const [src, hash] of Object.entries(sris)) {
             const re = new RegExp(`(?:src|href)="${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s+integrity="${hash.replace(/[+/]/g, m => '\\' + m)}"\\s+crossorigin="anonymous"`);
@@ -938,16 +939,17 @@ try {
             const m = document.getElementById('modal');
             return { show: m.style.display !== 'none', cls: m.classList.contains('new-year'), brand: m.querySelector('.brand-text').textContent,
                      greet: document.getElementById('dynamic-greeting').textContent, close: m.querySelector('.close-btn').textContent,
-                     fw: fireworks.timer !== null && fireworks.rafId !== null, tick: newYear.timer !== null }; })()`);
+                     fw: NewYearShow.isRunning(), party: m.classList.contains('celebrate'), tick: newYear.timer !== null }; })()`);
         const seq = [];
         for (const iso of ['2026-12-31T23:59:49.500+08:00', '2026-12-31T23:59:50+08:00', '2026-12-31T23:59:55.200+08:00', '2026-12-31T23:59:59.900+08:00']) seq.push(await at(iso));
-        check('跨年前 10 秒才出現全螢幕倒數 (10…1)，倒數時尚未放煙火',
-            !seq[0].show && seq[1].show && seq[1].cls && seq[1].greet === '10' && seq[1].brand === '跨年倒數 2027' && seq[2].greet === '5' && seq[3].greet === '1' && !seq[3].fw && seq[3].tick && seq[1].close === '回到地圖 ×',
-            JSON.stringify(seq.map(s => [s.show, s.greet, s.fw])));
+        check('跨年前 10 秒才出現全螢幕倒數 (10…1)，倒數時引信在燒、還沒進入慶祝',
+            !seq[0].show && seq[1].show && seq[1].cls && seq[1].greet === '10' && seq[1].brand === '跨年倒數 2027' && seq[2].greet === '5' && seq[3].greet === '1' && !seq[0].fw && seq[1].fw && !seq[3].party && seq[3].tick && seq[1].close === '回到地圖 ×',
+            JSON.stringify(seq.map(s => [s.show, s.greet, s.fw, s.party])));
         const zero = await at('2027-01-01T00:00:00+08:00');
         await new Promise(r => setTimeout(r, 800));
-        const n = await page.evaluate(`fireworks.particles.length`);
-        check('00:00 顯示「2027 新年快樂」並開始放煙火', zero.show && zero.greet === '2027 新年快樂' && zero.fw && n > 0, JSON.stringify({ ...zero, particles: n }));
+        const lit = await page.evaluate(`(() => { const c = document.getElementById('fireworks-canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180) n++; return n; })()`);
+        check('00:00 顯示「2027 新年快樂」並開始放煙火', zero.show && zero.greet === '2027 新年快樂' && zero.fw && zero.party && lit > 200, JSON.stringify({ ...zero, lit }));
         const end = await at('2027-01-01T00:03:00.500+08:00');
         check('慶祝 3 分鐘後自動回到地圖、煙火與計時器停止、文字還原', !end.show && !end.cls && !end.fw && !end.tick && end.brand === 'TWIoT PM2.5' && end.close === '進入監控系統 ×', JSON.stringify(end));
 
@@ -967,26 +969,25 @@ try {
         noErrors(page, '跨年');
         await page.close();
 
-        // 開場視窗還開著跨過午夜：不另外啟動，開場畫面顯示元旦
+        // 開場視窗還開著：直接換成倒數，深夜才進站的人也看得到
         const p2 = await openPage(MIXED, { closeModal: false });
-        const r = await p2.evaluate(`(() => { __setNow(Date.parse('2026-12-31T23:59:55+08:00')); updateClocks(); const a = newYear.active;
+        const r = await p2.evaluate(`(() => { __setNow(Date.parse('2026-12-31T23:59:55+08:00')); updateClocks(); const a = newYear.active, g = document.getElementById('dynamic-greeting').textContent;
             __setNow(Date.parse('2027-01-01T00:00:01+08:00')); updateClocks();
-            return { a, b: newYear.active, greet: document.getElementById('dynamic-greeting').textContent, brand: document.querySelector('.brand-text').textContent }; })()`);
-        check('開場視窗還開著時不啟動跨年倒數，維持開場畫面 (00:00 顯示元旦)', !r.a && !r.b && r.greet === '元旦（開國紀念日）' && r.brand === 'TWIoT PM2.5', JSON.stringify(r));
-        // 00:00 之後才關掉開場視窗：不會再跳出第二次慶祝；倒數中關掉開場視窗則照常進入倒數
+            return { a, g, b: newYear.active, greet: document.getElementById('dynamic-greeting').textContent, old: fireworks.timer }; })()`);
+        check('開場視窗還開著時也會倒數並放煙火，開場的隨機煙火停止', r.a && r.g === '5' && r.b && r.greet === '2027 新年快樂' && r.old === null, JSON.stringify(r));
         const late = await p2.evaluate(`(() => { __setNow(Date.parse('2027-01-01T00:01:00+08:00')); updateClocks(); closeStartModal();
             const r = []; for (const iso of ['2027-01-01T00:01:01+08:00', '2027-01-01T00:02:30+08:00']) { __setNow(Date.parse(iso)); updateClocks();
                 r.push({ show: document.getElementById('modal').style.display !== 'none', active: newYear.active }); }
             return r; })()`);
-        check('00:00 後才進站並關掉開場視窗：不再跳出第二次慶祝', late.every(x => !x.show && !x.active), JSON.stringify(late));
+        check('慶祝中關掉畫面：不再跳出第二次', late.every(x => !x.show && !x.active), JSON.stringify(late));
         // 回到倒數前：開場視窗重新打開後，在倒數階段關掉 → 進入倒數；開場煙火殘影會被清掉
         const early = await p2.evaluate(`(() => { document.getElementById('modal').style.display = 'flex'; initFireworks();
             __setNow(Date.parse('2027-12-31T23:59:30+08:00')); updateClocks();
             const c = document.getElementById('fireworks-canvas'); const ctx = c.getContext('2d'); ctx.fillStyle = '#f00'; ctx.fillRect(0, 0, c.width, c.height);
             closeStartModal(); __setNow(Date.parse('2027-12-31T23:59:55+08:00')); updateClocks();
-            const px = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+            const px = ctx.getImageData(Math.floor(c.width / 8), Math.floor(c.height / 2), 1, 1).data;
             return { active: newYear.active, greet: document.getElementById('dynamic-greeting').textContent, red: px[0], alpha: px[3] }; })()`);
-        check('倒數前關掉開場視窗：照常倒數，且 canvas 上的開場煙火殘影被清掉', early.active && early.greet === '5' && early.alpha === 0, JSON.stringify(early));
+        check('倒數前關掉開場視窗：照常倒數，且 canvas 上的開場煙火殘影被清掉', early.active && early.greet === '5' && early.red < 60, JSON.stringify(early));
         await p2.evaluate(`__setNow(Date.parse('2028-01-01T00:10:00+08:00')); updateClocks(); true`);
 
         // 桌機與手機：倒數數字與「新年快樂」的字本身 (以 Range 量測，含放大動畫的 1.05 倍) 都在畫面內
@@ -1023,9 +1024,11 @@ try {
         await locateChecks(ctx);
         await countyFrameChecks(ctx);
         await rainPageChecks(ctx);
+        await newYearChecks(ctx);
         const saveScreenshot = process.argv.includes('--save-screenshots')
             ? async (page, name) => writeFile(path.join(ROOT, '02_data', `screenshot_${name}.png`), await page.screenshot()) : null;
         await rainLayoutChecks({ ...ctx, saveScreenshot });
+        if (saveScreenshot) await newYearScreenshots({ ...ctx, saveScreenshot });
     }
 
     // ---------- 8. 版面：窄螢幕與使用者縮放 ----------
