@@ -6,7 +6,7 @@ name: 測試與部署
 
 on:
   push:
-    branches-ignore: [moenv-data, moenv-data-preview, rain-data, rain-data-preview, rose-data, rose-data-prev, gh-pages]
+    branches-ignore: [moenv-data, moenv-data-preview, rain-data, rain-data-preview, rose-data, rose-data-prev, newyear-data, newyear-data-preview, gh-pages]
   pull_request:
   workflow_dispatch:
 
@@ -46,6 +46,7 @@ jobs:
             02_data/screenshot_upwind_*.png
             02_data/screenshot_airclock_*.png
             02_data/screenshot_newyear_show_*.png
+            02_data/screenshot_nyi_*.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -91,7 +92,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css newyear.js styles.css holidays.js solar-terms.js _site/
+          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css newyear.js holidays.js solar-terms.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
           touch _site/.nojekyll
           cp -r air-clock _site/
 

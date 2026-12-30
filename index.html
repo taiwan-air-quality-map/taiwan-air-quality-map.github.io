@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TWIoT PM2.5 v3.19.1</title>
+    <title>TWIoT PM2.5 v3.20.0</title>
     <link rel="icon" href="data:," />
     <!-- 第三方套件鎖定版本並加 SRI；升級時需同步更新 integrity -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="air-clock.css" />
+    <link rel="stylesheet" href="newyear-impact.css" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"
             integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
 </head>
@@ -58,6 +59,8 @@
         
         <!-- 跨年卡片：12/31 預告、1/1 重看煙火，其他日子不顯示 (newyear.js) -->
         <div id="ny-card" class="ny-card aq-only" hidden></div>
+        <!-- 跨年煙火的煙往哪飄：12/30 到 1/7 才出現 (newyear-impact.js) -->
+        <button id="nyi-entry" type="button" class="nyi-entry aq-only" hidden>跨年煙火的煙往哪飄</button>
 
         <div class="control-panel">
             <div class="mode-switch" role="group" aria-label="資料種類">
@@ -149,5 +152,6 @@
     <script src="rose.js"></script>
     <script src="upwind.js"></script>
     <script src="air-clock.js"></script>
+    <script src="newyear-impact.js"></script>
 </body>
 </html>

@@ -152,6 +152,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
     // 跨年卡片與「各地煙火的空品影響」入口
     {
         const page = await mk();
+        await page.evaluate(`window.NewYearImpact = undefined; true`);   // 先當作空品影響的功能沒載入
         const card = iso => page.evaluate(`(() => { __setNow(Date.parse(${JSON.stringify(iso)})); NewYearCard.tick(); const c = document.getElementById('ny-card');
             return { show: !c.hidden && c.offsetHeight > 0, btn: c.hidden ? [] : [...c.querySelectorAll('button')].map(b => b.textContent), text: c.textContent }; })()`);
         const plain = [await card('2026-12-30T12:00:00+08:00'), await card('2027-01-02T00:01:00+08:00')];

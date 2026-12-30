@@ -19,6 +19,7 @@ import { newYearChecks, newYearScreenshots } from './newyear-page.mjs';
 import { rainToolChecks } from './rain-tool.mjs';
 import { rainForecastChecks } from './rain-forecast-tool.mjs';
 import { rainPageChecks, rainLayoutChecks } from './rain-page.mjs';
+import { newyearImpactChecks } from './newyear-impact-page.mjs';
 
 // AQ_ROOT 可指向其他版本的網站資料夾 (例如舊版) 做對照
 const ROOT = process.env.AQ_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,13 +80,13 @@ await ensureCdnCache();
 const server = await startServer(ROOT);
 const browser = await launchBrowser();
 
-async function openPage(pages, { delay = 0, onRequest, closeModal = true, timezone, national, rain, rainForecast, history, rose, wind } = {}) {
+async function openPage(pages, { delay = 0, onRequest, closeModal = true, timezone, national, rain, rainForecast, history, rose, wind, newyear, hash = '' } = {}) {
     const page = await browser.newPage();
     if (timezone) await page.send('Emulation.setTimezoneOverride', { timezoneId: timezone });
     await page.setViewport(1366, 768);
-    await page.setRouter(makeRouter(pagedApi(pages, { delay, onRequest }), national, rain, rainForecast, history, rose, wind));
+    await page.setRouter(makeRouter(pagedApi(pages, { delay, onRequest }), national, rain, rainForecast, history, rose, wind, newyear));
     await page.addInitScript(CLOCK_INIT);
-    await page.goto(server.url);
+    await page.goto(server.url + hash);
     if (closeModal) await page.evaluate(`document.getElementById('auto-play-check').checked = false; closeStartModal(); true`);
     return page;
 }
@@ -97,8 +98,8 @@ try {
     {
         const html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
         const readme = await readFile(path.join(ROOT, 'README.md'), 'utf8');
-        check('index.html 標題為 v3.19.1', /<title>[^<]*v3\.19\.1<\/title>/.test(html));
-        check('README 版本與標題一致 (v3.19.1)', /^# .*v3\.19\.1/m.test(readme));
+        check('index.html 標題為 v3.20.0', /<title>[^<]*v3\.20\.0<\/title>/.test(html));
+        check('README 版本與標題一致 (v3.20.0)', /^# .*v3\.20\.0/m.test(readme));
         const sris = await cdnSriMap();
         for (const [src, hash] of Object.entries(sris)) {
             const re = new RegExp(`(?:src|href)="${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s+integrity="${hash.replace(/[+/]/g, m => '\\' + m)}"\\s+crossorigin="anonymous"`);
@@ -1032,6 +1033,7 @@ try {
         const saveScreenshot = process.argv.includes('--save-screenshots')
             ? async (page, name) => writeFile(path.join(ROOT, '02_data', `screenshot_${name}.png`), await page.screenshot()) : null;
         await rainLayoutChecks({ ...ctx, saveScreenshot });
+        await newyearImpactChecks({ ...ctx, saveScreenshot });
         if (saveScreenshot) await newYearScreenshots({ ...ctx, saveScreenshot });
     }
 
@@ -1048,7 +1050,7 @@ try {
             const v = await page.evaluate(`(() => {
                 const vw = window.innerWidth;
                 const bad = [...document.querySelectorAll('#dashboard button, #dashboard select, #play-status, .switch, #station-status-summary, .map-floating-timer')]
-                    .filter(el => !el.closest('.rain-only'))   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查
+                    .filter(el => !el.closest('.rain-only') && !el.hidden)   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查；跨年入口平時隱藏，由跨年煙塵測試檢查
                     .map(el => [el.id || el.className || el.tagName, el.getBoundingClientRect()])
                     .filter(([, r]) => r.left < -0.5 || r.right > vw + 0.5 || r.width === 0)
                     .map(([n, r]) => n + ':' + Math.round(r.left) + '-' + Math.round(r.right));
