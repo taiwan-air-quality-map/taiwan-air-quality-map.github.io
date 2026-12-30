@@ -126,6 +126,10 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
     await page.setViewport(1366, 768);
     const esc = await page.evaluate(`(document.querySelector('#nyi').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), { hidden: document.getElementById('nyi').hidden, body: document.body.classList.contains('nyi-open'), focus: document.activeElement.id })`);
     check('跨年煙塵：Esc 關閉，焦點回到入口', esc.hidden && !esc.body && esc.focus === 'nyi-entry', JSON.stringify(esc));
+    await page.setViewport(320, 568, true);
+    await wait(300);
+    const entry = await page.evaluate(`(() => { const r = document.getElementById('nyi-entry').getBoundingClientRect(); return { l: r.left, r: r.right, h: r.height }; })()`);
+    check('跨年煙塵：320px 手機上側欄入口完整可見、好按', entry.l >= 0 && entry.r <= 320 && entry.r - entry.l > 200 && entry.h >= 44, JSON.stringify(entry));
     noErrors(page, '跨年煙塵');
     await page.close();
 

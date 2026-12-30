@@ -1043,7 +1043,7 @@ try {
             const v = await page.evaluate(`(() => {
                 const vw = window.innerWidth;
                 const bad = [...document.querySelectorAll('#dashboard button, #dashboard select, #play-status, .switch, #station-status-summary, .map-floating-timer')]
-                    .filter(el => !el.closest('.rain-only'))   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查
+                    .filter(el => !el.closest('.rain-only') && !el.hidden)   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查；跨年入口平時隱藏，由跨年煙塵測試檢查
                     .map(el => [el.id || el.className || el.tagName, el.getBoundingClientRect()])
                     .filter(([, r]) => r.left < -0.5 || r.right > vw + 0.5 || r.width === 0)
                     .map(([n, r]) => n + ':' + Math.round(r.left) + '-' + Math.round(r.right));

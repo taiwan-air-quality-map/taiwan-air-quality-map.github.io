@@ -440,7 +440,7 @@ const NewYearImpact = (() => {
         if (!root || root.hidden) return;
         pause(); root.hidden = true; document.body.classList.remove('nyi-open');
         if (location.hash === '#fireworks') history.replaceState(null, '', location.pathname + location.search);
-        before?.focus?.();
+        (before && before !== document.body ? before : document.getElementById('nyi-entry'))?.focus();
     }
 
     // 入口：12/30 到 1/7 出現在側欄；跨年卡片上已有同樣的按鈕時不重複
