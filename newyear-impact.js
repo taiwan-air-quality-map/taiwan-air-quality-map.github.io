@@ -194,7 +194,6 @@ const NewYearImpact = (() => {
     function buildMap() {
         lmap = L.map('nyi-map', { zoomControl: false, attributionControl: true, zoomSnap: 0.25 });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 14, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者' }).addTo(lmap);
-        lmap.fitBounds(VIEW);
         canvas = el('canvas', 'nyi-smoke');
         lmap.getContainer().appendChild(canvas);
         ctx = canvas.getContext('2d');
@@ -204,13 +203,15 @@ const NewYearImpact = (() => {
         lmap.on('zoomend', () => { canvas.style.opacity = 1; });
     }
 
+    const fitAll = () => lmap.fitBounds(VIEW, { paddingTopLeft: [8, 8], paddingBottomRight: [8, state.tab === 'now' || state.tab === 'how' ? 76 : 24], animate: false });   // 下方留給時間軸
+
     function drawSites() {
         sites.clearLayers();
         const past = state.tab === 'past';
         const list = past ? state.conf.past.years[state.year].sites.map(([name, lat, lng]) => ({ name, lat, lng })) : state.runs.map(r => r.site);
         for (const s of list) {
             const on = !past && state.focus === s.id;
-            const mk = L.marker([s.lat, s.lng], { keyboard: !past, title: s.name, icon: L.divIcon({ className: `nyi-site${on ? ' on' : ''}`, iconSize: [26, 26], html: '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-9V-3M0 9V3M-9 0H-3M9 0H3M-6-6L-2.4-2.4M6-6L2.4-2.4M-6 6L-2.4 2.4M6 6L2.4 2.4"/></svg>' }) });
+            const mk = L.marker([s.lat, s.lng], { keyboard: !past, title: s.name, icon: L.divIcon({ className: `nyi-site${on ? ' on' : ''}${state.tab === 'past' || state.tab === 'obs' ? ' small' : ''}`, iconSize: [26, 26], html: '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-9V-3M0 9V3M-9 0H-3M9 0H3M-6-6L-2.4-2.4M6-6L2.4-2.4M-6 6L-2.4 2.4M6 6L2.4 2.4"/></svg>' }) });
             mk.bindTooltip(s.name, { direction: 'top', offset: [0, -8], permanent: on });
             if (!past) mk.on('click', () => focus(s.id));
             mk.addTo(sites);
@@ -392,7 +393,7 @@ const NewYearImpact = (() => {
         $('.nyi-side').replaceChildren(...{ now: panelNow, past: panelPast, obs: panelObs, how: panelHow }[state.tab]());
         const smoke = state.tab === 'now' || state.tab === 'how';
         $('.nyi-bar').hidden = !smoke;
-        $('.nyi-legend').replaceChildren(...LEGEND[state.tab === 'obs' ? 'past' : state.tab].map(([c, t]) => { const d = el('div'), i = el('i'); i.style.background = c; d.append(i, t); return d; }), el('div', '', '✳ 煙火地點'));
+        $('.nyi-legend').replaceChildren(...LEGEND[state.tab === 'obs' ? 'past' : state.tab].map(([c, t]) => { const d = el('div'), i = el('i'); i.style.background = c; d.append(i, t); return d; }), Object.assign(el('div'), { innerHTML: '<b>✳</b>煙火地點' }));
         dots.clearLayers();
         if (state.tab === 'past') paintStations(pastRows(state.year));
         if (state.tab === 'obs' && state.obs) paintStations(Object.entries(state.obs.stations).filter(([id]) => state.conf.past.stations[id]).map(([id, x]) => ({ s: stationOf(id), ...x })));
@@ -402,8 +403,7 @@ const NewYearImpact = (() => {
     function show(tab) {
         state.tab = tab;
         if (tab !== 'now') { pause(); state.focus = null; }
-        if (tab === 'past' || tab === 'obs') lmap.fitBounds(VIEW, { animate: false });
-        render();
+        render(); fitAll();
         $('.nyi-side').scrollTop = 0;
         if (tab === 'obs') loadObs().then(() => { if (state.tab === 'obs' && state.obs) render(); });
     }
@@ -412,9 +412,9 @@ const NewYearImpact = (() => {
         state.focus = id;
         const run = state.runs.find(r => r.site.id === id);
         render();
-        if (!run) { lmap.fitBounds(VIEW, { animate: false }); return; }
+        if (!run) { fitAll(); return; }
         const s = run.site, k = 60 / STEP_MIN * 2, pts = run.tracks.map(({ xy }) => [s.lat + xy[k + 1] / 110.57, s.lng + xy[k] / (111.32 * Math.cos(s.lat * RAD))]);
-        lmap.fitBounds(L.latLngBounds([[s.lat, s.lng], ...pts]), { padding: [30, 60], maxZoom: 12, animate: false });
+        lmap.fitBounds(L.latLngBounds([[s.lat, s.lng], ...pts]), { paddingTopLeft: [30, 40], paddingBottomRight: [30, 90], maxZoom: 12, animate: false });
         pause(); setTime(Date.parse(s.start) + HOUR);
         $(`button[data-site="${id}"]`)?.focus({ preventScroll: true });
         $(`button[data-site="${id}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -429,7 +429,9 @@ const NewYearImpact = (() => {
         try { if (!state.conf) $('.nyi-side').replaceChildren(el('p', 'nyi-lead', '載入中…')); await load(); }
         catch (e) { console.warn('跨年煙塵資料載入失敗', e); $('.nyi-side').replaceChildren(el('p', 'nyi-lead', '資料暫時抓不到，請關掉再開一次。')); return; }
         if (!lmap) buildMap(); else lmap.invalidateSize();
+        fitAll();
         const done = Date.now() >= midnight() + 4 * HOUR;
+        state.focus = null;
         setTime(midnight() + HOUR);
         show(tab ?? (done ? 'obs' : 'now'));
         if (state.tab === 'now' && !matchMedia('(prefers-reduced-motion: reduce)').matches) start(midnight() - 10 * 60000); else pause();

@@ -1,7 +1,7 @@
 /* 各地跨年煙火的煙會往哪飄 (newyear-impact.js) */
 #nyi { --ink: #eef2fb; --dim: #a9b5cf; --line: #2b3956; --bg: #0d1424; --panel: #131c31; --hot: #ffb45e;
     position: fixed; inset: 0; z-index: 9000; display: grid; grid-template: "head head" auto "map side" minmax(0, 1fr) / minmax(0, 1fr) 390px; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.55; }
-#nyi[hidden], #nyi [hidden] { display: none; }
+#nyi[hidden], #nyi [hidden] { display: none !important; }
 #nyi button { padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; }
 #nyi button:hover { transform: none; }
 #nyi :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -21,6 +21,8 @@
 #nyi .nyi-smoke { position: absolute; left: 0; top: 0; z-index: 450; pointer-events: none; }
 #nyi .nyi-site svg { width: 26px; height: 26px; fill: none; stroke: #ff8f6b; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 2px #0d1424); }
 #nyi .nyi-site.on svg { stroke: #fff; }
+#nyi .nyi-site.small svg { width: 16px; height: 16px; margin: 5px; stroke-width: 2; }
+#nyi .nyi-legend b { margin-right: 4px; color: #ff8f6b; }
 #nyi .nyi-legend { position: absolute; left: 10px; top: 10px; z-index: 500; padding: 6px 10px; border-radius: 6px; background: rgba(13, 20, 36, 0.82); font-size: 12px; pointer-events: none; }
 #nyi .nyi-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
 #nyi .nyi-bar { position: absolute; left: 10px; right: 10px; bottom: 26px; z-index: 500; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 8px; background: rgba(13, 20, 36, 0.88); }
@@ -42,7 +44,7 @@
 #nyi .nyi-list li > button:hover, #nyi .nyi-list li.on { background: #1b2743; }
 #nyi .nyi-dir { grid-column: 1 / -1; }
 #nyi .nyi-dir.unsure { color: var(--dim); }
-#nyi .nyi-more { padding: 0 4px 8px; font-size: 13px; }
+#nyi .nyi-more { padding: 4px 4px 8px; font-size: 13px; }
 #nyi .nyi-more p { margin: 0 0 4px; }
 #nyi .nyi-st { display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 0 10px; }
 #nyi .nyi-st strong { grid-column: 1 / -1; }
