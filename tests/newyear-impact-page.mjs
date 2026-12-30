@@ -83,6 +83,8 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
 
     const page = await openPage(pages, { newyear: serve(null) });
     await page.waitFor(waitDone);
+    const motion = v => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: v }] });   // 測試機預設是減少動態
+    await motion('no-preference');
     const seen = [];
     for (const d of ['2026-12-29T23:59', '2026-12-30T00:00', '2026-12-31T20:00', '2027-01-07T23:00', '2027-01-08T00:00']) seen.push(!await at(page, Date.parse(`${d}:00+08:00`)));
     check('跨年煙塵：側欄入口只在 12/30 到 1/7 出現；沒打開前不下載資料', seen.join() === 'false,true,true,true,false' && reqs.length === 0, JSON.stringify([seen, reqs]));
@@ -98,6 +100,10 @@ export async function newyearImpactChecks({ openPage, check, noErrors, waitDone,
     check('跨年煙塵：拉時間軸，20:20 沒有煙、21:20 只有淡水、1:10 全台都有', ink[0] === 0 && ink[1] > 100 && ink[2] > ink[1] * 3 && ink[3] === '01:10 推估', JSON.stringify(ink));
     const one = await page.evaluate(`(document.querySelector('[data-site=shuishe]').click(), { on: document.querySelector('.nyi-list li.on').innerText, href: document.querySelector('.nyi-more a').href, zoom: document.querySelectorAll('.nyi-site.on').length, focus: document.activeElement.dataset.site })`);
     check('跨年煙塵：點一場煙火展開風、可能經過的測站和出處；日月潭標方向不確定', /方向不確定/.test(one.on) && /地面預報風：21 時/.test(one.on) && /測站/.test(one.on) && /^https/.test(one.href) && one.zoom === 1 && one.focus === 'shuishe', JSON.stringify(one));
+
+    await motion('reduce');
+    const still = await page.evaluate(`(NewYearImpact.hide(), NewYearImpact.focus(null), NewYearImpact.open('now').then(() => new Promise(r => setTimeout(r, 400))).then(() => ({ playing: NewYearImpact.state.playing, t: document.querySelector('.nyi-bar output').textContent })))`);
+    check('跨年煙塵：系統設定「減少動態」時不自動播放，停在 1 時', !still.playing && still.t === '01:00 推估', JSON.stringify(still));
 
     const past = await page.evaluate(`(() => { const tab = t => document.querySelector('[data-tab=' + t + ']').click(), side = () => document.querySelector('.nyi-side').innerText; tab('past'); const a = side(), rows = document.querySelectorAll('.nyi-rows li').length, first = document.querySelector('.nyi-rows li').innerText; document.querySelector('.nyi-years button').click(); const b = side(); tab('how'); const h = side(); tab('obs'); return { a, rows, first, b, h, o: side(), bar: document.querySelector('.nyi-bar').hidden }; })()`);
     check('跨年煙塵：過去跨年兩年可切換，2026 第一名是馬公 10 → 69，2024 是 25 站', /86 站裡有 11 站/.test(past.a) && past.rows === 11 && /馬公/.test(past.first) && /10 → 69/.test(past.first) && /85 站裡有 25 站/.test(past.b) && /不等於就是煙火造成/.test(past.a), past.first);
