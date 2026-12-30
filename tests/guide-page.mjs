@@ -5,6 +5,7 @@ import path from 'node:path';
 import { nationalApi } from './lib/routes.mjs';
 import { normalize } from '../tools/fetch-moenv.mjs';
 import { realFixture } from './moenv-history-tool.mjs';
+import { fakeRoseFile } from './upwind-page.mjs';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const HOUR = 3600 * 1000;
@@ -20,6 +21,9 @@ export async function guideChecks({ ROOT, NOW, openPage, check, noErrors, waitDo
     const stations = normalize(await realFixture('moenv-aqx_p_432-real-20261228.json.gz')).stations;
     for (const s of stations) s.time = time;
     const national = nationalApi({ source: 'test', fetchedAt: time, latest: time, count: stations.length, stations });
+    const longest = stations.slice().sort((a, b) => b.name.length - a.name.length)[0].id;
+    const json = v => ({ body: JSON.stringify(v), headers: { 'Content-Type': 'application/json' } });
+    const rose = u => json(u.pathname.endsWith('/index.json') ? { schema_version: 1, station_ids: [longest] } : fakeRoseFile(longest));
     const save = process.argv.includes('--save-screenshots');
     const shot = async (page, name) => { if (save) await writeFile(path.join(ROOT, '02_data', `screenshot_guide_${name}.png`), await page.screenshot()); };
     const key = async (page, k, code) => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await wait(150); };
@@ -27,7 +31,7 @@ export async function guideChecks({ ROOT, NOW, openPage, check, noErrors, waitDo
     const closeModal = page => page.evaluate(`document.querySelector('#modal .close-btn').click(); true`);
 
     // ---- 第一次載入：清空瀏覽器儲存 ----
-    const page = await openPage(pages, { national, closeModal: false });
+    const page = await openPage(pages, { national, rose, closeModal: false });
     await page.waitFor(waitDone);
     await page.evaluate(`localStorage.clear(); true`);
     await page.goto(url);
@@ -131,19 +135,21 @@ export async function guideChecks({ ROOT, NOW, openPage, check, noErrors, waitDo
     ck('AQI 缺值或資料過期：不提供活動建議', '沒有即時 AQI，不提供活動建議', none, none.every(t => t === '沒有即時 AQI，不提供活動建議'));
 
     // ---- 版面 ----
-    const longest = stations.slice().sort((a, b) => b.name.length - a.name.length)[0].id;
-    await page.evaluate(`(() => { const r = national.recs.find(r => r.id === 'moenv-${longest}'); Object.assign(r, { aqi: '155', pollutant: '臭氧八小時' }); Object.assign(r, nationalLevel(r)); drawNational(); localStorage.clear(); return true; })()`);
+    await page.evaluate(`(() => { const r = national.recs.find(r => r.id === 'moenv-${longest}'); Object.assign(r, { aqi: '155', pollutant: '臭氧八小時', ws: 3, wd: 0 }); Object.assign(r, nationalLevel(r)); drawNational(); localStorage.clear(); return true; })()`);
     for (const [w, h, mobile] of [[1280, 800, false], [375, 667, true], [320, 568, true]]) {
         await page.setViewport(w, h, mobile);
         await page.evaluate(`map.closePopup(); map.invalidateSize({ animate: false }); map.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom, { animate: false }); true`);
         await wait(400);
-        const p = await page.evaluate(`(async () => { const m = nationalMarkers.get('moenv-${longest}'); m.openPopup(); await new Promise(r => setTimeout(r, 900));
-            const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, el = m.getPopup().getElement(), c = el.querySelector('.leaflet-popup-content');
-            return { map: R(map.getContainer()), popup: R(el), title: R(c.querySelector('strong')), scroll: [c.scrollHeight, c.clientHeight], advice: c.querySelector('.nat-advice').innerText }; })()`);
-        ck(`彈窗 ${w}×${h}：最長的建議文字，整個在地圖內、不用捲動、頂端沒被切掉`, '在地圖內', p,
-            p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.title[1] >= p.map[1] && p.scroll[0] <= p.scroll[1] && p.advice.includes('特別是減少戶外活動'));
+        for (const tab of [0, 1]) {
+            const p = await page.evaluate(`(async () => { map.closePopup(); const m = nationalMarkers.get('moenv-${longest}'); m.openPopup(); await new Promise(r => setTimeout(r, 900)); document.querySelectorAll('.nat-tabs button')[${tab}].click(); await new Promise(r => setTimeout(r, 500));
+                const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, el = m.getPopup().getElement(), c = el.querySelector('.leaflet-popup-content');
+                return { map: R(map.getContainer()), popup: R(el), title: R(c.querySelector('strong')), scroll: [c.scrollHeight, c.clientHeight], tabs: c.querySelectorAll('.nat-tabs button').length, upwind: !!c.querySelector('button.upwind-line'), advice: c.querySelector('.nat-advice').innerText }; })()`);
+            ck(`彈窗 ${w}×${h} ${tab ? '歷史風向' : '趨勢'}分頁：最長的建議文字，整個在地圖內、不用捲動、頂端沒被切掉`, '在地圖內', p,
+                p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.title[1] >= p.map[1] && p.scroll[0] <= p.scroll[1] && p.tabs === 2 && p.upwind && p.advice.includes('特別是減少戶外活動'));
+        }
         await shot(page, `popup_${w}`);
     }
+    page.errors = page.errors.filter(e => !/404.*rain-data/.test(e));   // 測試沒有準備雨量資料，切到雨量時的 404 是預期的
     noErrors(page, '第一期介面');
     await page.close();
 
