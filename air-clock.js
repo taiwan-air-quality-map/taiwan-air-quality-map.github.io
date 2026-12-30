@@ -3,12 +3,12 @@
 // 是過去幾年的統計，不是預報；也不說「可以」或「不可以」做什麼。
 // 季節名稱與月份分法沿用 rose.js。
 const AirClock = (() => {
-    const STATIONS = new Set(['54']);   // 示範：只有左營
     const DATA_URL = window.AIR_CLOCK_URL || 'air-clock';
     const NOTICE = '過去的統計，不是今天的預報';
     const ORDER = ['spring', 'summer', 'autumn', 'winter'];
     // 只決定用詞，不是健康門檻：最高和最低的時段差不到 GAP 個百分點就說「差別不大」；每個時段都低於 RARE% 就說「很少偏高」
     const GAP = 10, RARE = 5;
+    const MIN_YEARS = 3;                // 少於三年看不出各年是否一致，不下結論 (工具也不會標)
     const O3_NOTE = 20;                 // 較差的時段有這麼多比例是臭氧平均造成的，就要說明
 
     const sum = a => a.reduce((x, y) => x + y, 0);
@@ -32,15 +32,17 @@ const AirClock = (() => {
     function verdict(doc, key) {
         const s = doc.seasons[key], who = `${Rose.SEASONS[key]}天的${doc.name}`, worse = pick(s, 1), better = pick(s, -1);
         const known = s.share.filter(x => x !== null), gap = Math.max(...known) - Math.min(...known), years = `過去 ${s.years.length} 年的${Rose.SEASONS[key]}天`;
-        const part = (hs, t) => (hs.length ? [`${ranges(hs)}${t}`] : []), stat = hs => `${ranges(hs)}有 ${pct(pooled(s, hs))}`;
+        const part = (hs, t) => (hs.length ? [`${ranges(hs)}${t}`] : []), stat = hs => `${ranges(hs)}佔 ${pct(pooled(s, hs))}`;
+        if (!known.length) return { level: 'none', head: `${who}，沒有資料`, sub: '這一季還沒有資料。', words: ['較差', '較好'] };
+        if (s.years.length < MIN_YEARS) return { level: 'short', head: `${who}，資料還不夠下結論`, sub: `${doc.site_since ? `測站搬過家，只用現在位置的資料。` : ''}這一季只有 ${s.years.length} 年，滿 ${MIN_YEARS} 年才判斷哪個時段較差或較好。`, words: ['較差', '較好'] };
         if (Math.max(...known) < RARE) return { level: 'rare', head: `${who}，整天都很少偏高`, sub: `${years}，每個時段 AQI 超過 100 的時間最多只有 ${pct(Math.max(...known))}。`, words: ['較差', '較好'] };
         if (!worse.length && !better.length) return { level: 'flat', head: `${who}，各時段差不多`, sub: `${years}，AQI 超過 100 的時間平均佔 ${pct(s.mean)}。`, words: ['較差', '較好'] };
         const small = gap < GAP, words = small ? ['稍差', '稍好'] : ['較差', '較好'];
-        const facts = [worse, better].filter(hs => hs.length).map(stat).join('，');
+        const facts = [...[worse, better].filter(hs => hs.length).map(stat), ...(worse.length && better.length ? [] : [`整天平均 ${pct(s.mean)}`])].join('，');
         return {
             level: small ? 'small' : 'clear', words,
             head: `${who}，${[...part(worse, `通常${words[0]}`), ...part(better, `通常${words[1]}`)].join('，')}`,
-            sub: `${small ? '各時段差別不大。' : ''}${years}，${facts} 的時間 AQI 超過 100。`
+            sub: `${small ? '各時段差別不大。' : ''}${years}，AQI 超過 100 的時間：${facts}。`
         };
     }
 
@@ -126,7 +128,7 @@ const AirClock = (() => {
         for (const t of [
             '「13 時」是環境部 13 時發布的 AQI。其中 PM2.5 用前 4 小時和前 12 小時的平均，臭氧用前 8 小時的平均，所以它說的是前幾個小時的空氣，會比當下慢。',
             `每小時實測的 PM2.5，${Rose.SEASONS[key]}天平均在 ${hi} 時最高（${Math.round(s.pm25[hi])} μg/m³）、${lo} 時最低（${Math.round(s.pm25[lo])} μg/m³）。`,
-            `▲▼ 要 ${s.years.length} 年都在同一邊，而且差距不像是碰巧，才會標；其他時段寫「差別不明顯」。`,
+            `▲▼ 要 ${MIN_YEARS} 年都在同一邊，而且差距不像是碰巧，才會標；其他時段寫「差別不明顯」。`,
             '環境部的 AQI 分界從 2025 年起變嚴，更早的資料已換算成現在的分界。',
             `來源：${doc.source}，${s.n.toLocaleString('en-US')} 小時、${s.days} 天。`
         ]) ul.append(node('li', '', t));
@@ -177,6 +179,8 @@ const AirClock = (() => {
     let dialog = null;
     function open(id, name) {
         if (!dialog) {
+            // 跨年倒數與煙火秀會蓋滿畫面，對話框疊在最上層會擋住它
+            new MutationObserver(() => { if (document.getElementById('modal').classList.contains('new-year')) dialog.close(); }).observe(document.getElementById('modal'), { attributeFilter: ['class'] });
             dialog = node('dialog', 'ac-dialog');
             dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // 點外面關閉
             document.body.append(dialog);
@@ -194,10 +198,22 @@ const AirClock = (() => {
         return load(id).then(doc => mount(box, doc), () => { box.textContent = '空氣時鐘暫時無法取得，請稍後再試'; });
     }
 
+    // 目錄 (有哪些站) 在第一次開彈窗時才下載；抓不到時 10 分鐘內不重試
+    const index = { ids: null, loading: null, nextAt: 0 };
+    function loadIndex() {
+        if (!index.loading && Date.now() >= index.nextAt) {
+            index.nextAt = Date.now() + 10 * 60 * 1000;
+            index.loading = fetch(`${DATA_URL}/index.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(j => { index.ids = new Set(j.station_ids); }).catch(() => {}).finally(() => { index.loading = null; });
+        }
+        return index.loading ?? Promise.resolve();
+    }
+
     // 由 upwind.js 的 decorate 呼叫：有資料的測站，彈窗多一個按鈕
     function decorate(box, before, rec) {
         const id = rec.id.replace(/^moenv-/, '');
-        if (!STATIONS.has(id)) return;
+        // 目錄晚到：請彈窗重建一次 (會重新呼叫這裡)，和歷史風向的目錄同一種做法
+        if (!index.ids) { loadIndex().then(() => { if (index.ids?.has(id)) nationalMarkers.get(rec.id)?.getPopup()?.update(); }); return; }
+        if (!index.ids.has(id)) return;
         const b = node('button', 'ac-open', '🕐 空氣時鐘：幾點通常較好');
         b.type = 'button';
         b.onclick = () => open(id, rec.name);

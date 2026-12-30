@@ -199,7 +199,7 @@
 * `tools/demo-rain.mjs`: 雨量圖層一鍵 demo（測試資料，不需授權碼）。
 * `.github/workflows/rain-data.yml`: 抓雨量與預報並發布到 `rain-data` 分支。
 * `.github/workflows/ci.yml`: 每次 push／PR 跑功能測試；main 通過且 Pages 來源為 GitHub Actions 時部署網站。
-* `air-clock.js`、`air-clock.css`、`air-clock/54.json`: 空氣時鐘（示範，只有左營）。點左營的大圓會多一個按鈕，用 24 小時圓盤說明這一季哪幾個小時 AQI 較常超過 100。是過去三年的統計，不是預報。資料檔由 `tools/build-air-clock.mjs` 從環境部 `aqx_p_488` 產生；2025 年以前的 AQI 換算成現行分界，三年方向一致且 95% 區間不含整天平均才標「較差／較好」。
+* `air-clock.js`、`air-clock.css`、`air-clock/`: 空氣時鐘。點國家測站的大圓會多一個按鈕，用 24 小時圓盤說明這一站這一季哪幾個小時 AQI 較常超過 100。是過去三年的統計，不是預報。每站一個約 3.6 KB 的檔案，點了才下載；`air-clock/index.json` 列出有哪些站。資料檔由 `tools/build-air-clock.mjs` 從環境部 `aqx_p_488` 產生，不會自動更新，每季結束後重算一次即可。2025 年以前的 AQI 換算成現行分界；搬過家的站只用現在位置的資料；滿三年、三年同方向、而且 24 小時一起看仍有 95% 把握的時段才標「較差／較好」。檢查結果在 `02_data/air_clock_check.md`。
 * `tests/`: 自動測試與效能量測腳本（Node 22 + 本機 Microsoft Edge 無頭模式，不需安裝套件）。`tests/fixtures/moenv-aqx_p_432.json` 是依公開文件手寫的國家測站範例回應，拿到真實回應後應替換（先刪除 `__extras`、`_links`，那裡可能帶 api_key）。`tests/fixtures/moenv-aqx_p_*-real-20261228.json.gz` 是 2026-12-28 21 時的即時與歷史真實回應（歷史只留用到的欄位）。`tests/fixtures/cwa-O-A0002-001.json` 是雨量測試資料：前 3 站的座標與雨量取自氣象署網站 2026-12-25 的 XML 範例，其餘「測試」站為手寫；欄位名稱已與 2026-12-28 真實回應一致（6 小時欄位是 `Past6Hr`，大小寫與其他時段不同，程式取值不分大小寫）。`tests/fixtures/cwa-*-real-20261228.json.gz` 是 2026-12-28 19:16 取得的三份真實回應（雨量觀測、雷達估計、鄉鎮機率），用來驗證解析與對位。
 * `02_data/`: 驗證紀錄、效能數據與截圖。
 
