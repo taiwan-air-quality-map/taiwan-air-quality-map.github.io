@@ -61,7 +61,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         const snd = await page.evaluate(`(() => { ${setNow('2028-06-01T12:00:00+08:00')} previewNewYear(); const b = document.getElementById('ny-sound'); const a = [b.getAttribute('aria-pressed'), getComputedStyle(b).display]; b.click(); const c = b.getAttribute('aria-pressed'); closeStartModal(); return [...a, c, b.getAttribute('aria-pressed')]; })()`);
         check('聲音預設關閉，按了才開，結束後關掉', snd[0] === 'false' && snd[1] !== 'none' && snd[2] === 'true' && snd[3] === 'false', JSON.stringify(snd));
         // 用離線音訊把整場聲音算出來：不破音、愈來愈響、中間沒有空白；手機喇叭放不出低音，只看 350 Hz 以上也要聽得到
-        const audio = await page.evaluate(`(async () => { const T = NewYearShow._test, S = NewYearSound, rate = 32000, sec = 52, c = new OfflineAudioContext(2, rate * sec, rate), rig = S.makeRig(c);
+        const audio = await page.evaluate(`(async () => { const T = NewYearShow._test, S = NewYearSound, rate = 48000, sec = 52, c = new OfflineAudioContext(2, rate * sec, rate), rig = S.makeRig(c);
             const cues = T.cuesBetween(T.buildScene(national.recs, 2027), -11, 40); for (const q of cues) S.play(rig, q, q.t + 11);
             const b = await c.startRendering(), c2 = new OfflineAudioContext(1, rate * sec, rate), src = c2.createBufferSource(), hp = c2.createBiquadFilter(); src.buffer = b; hp.type = 'highpass'; hp.frequency.value = 350; src.connect(hp).connect(c2.destination); src.start();
             const mid = (await c2.startRendering()).getChannelData(0); let peak = 0, bad = 0;
@@ -72,7 +72,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         check('煙火聲：整場算得出來、不破音，倒數漸強、齊放最響', audio.bad === 0 && audio.missing === 0 && audio.peak > 0.3 && audio.peak < 0.98 && audio.late > audio.early * 1.3 && audio.sweep > 0.04 && audio.finale > audio.sweep * 1.3, JSON.stringify(audio));
         check('煙火聲：零點之後沒有一整秒是安靜的', audio.quiet > 0.008, String(audio.quiet));
         // 手機上分段準備聲音，準備好以後每一段都在
-        const live = await page.evaluate(`(async () => { const rig = NewYearSound.makeRig(new OfflineAudioContext(1, 128, 32000), true); for (let i = 0; i < 100 && Object.keys(rig.bank).length < NewYearSound._test.RECIPES.length; i++) await new Promise(r => setTimeout(r, 50)); return [Object.keys(rig.bank).length, NewYearSound._test.RECIPES.length]; })()`);
+        const live = await page.evaluate(`(async () => { const rig = NewYearSound.makeRig(new OfflineAudioContext(1, 128, 44100), true); for (let i = 0; i < 100 && Object.keys(rig.bank).length < NewYearSound._test.RECIPES.length; i++) await new Promise(r => setTimeout(r, 50)); return [Object.keys(rig.bank).length, NewYearSound._test.RECIPES.length]; })()`);
         check('聲音分段準備，最後全部到齊', live[0] === live[1], live.join('／'));
         noErrors(page, '煙火秀');
         await page.close();
