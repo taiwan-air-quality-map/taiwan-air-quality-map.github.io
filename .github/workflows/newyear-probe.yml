@@ -1,0 +1,38 @@
+# 一次性探查：氣象署鄉鎮預報的風、WRF 3 公里模式檔的內容。合併前刪除。
+name: 跨年煙塵探查
+on:
+  push:
+    branches: [claude/newyear-smoke]
+    paths: [.github/workflows/newyear-probe.yml, tools/probe/**]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: 鄉鎮預報
+        continue-on-error: true
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+        run: mkdir -p out && node tools/probe/town.mjs
+      - name: WRF
+        continue-on-error: true
+        run: |
+          pip install -q eccodes numpy
+          python tools/probe/wrf.py
+      - name: 發布到預覽資料分支
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && ls -la
+          git init -q && git checkout -q -b newyear-data-preview && git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "跨年煙塵探查"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" newyear-data-preview
