@@ -6,6 +6,7 @@
 //   21～25   全台齊放
 //   25～     火星從測站飛起排成年份，台灣和年份留在畫面上，之後每秒左右再放一發
 //   關閉時   光點飛回地圖上真正的測站圓點
+//   聲音     預設關閉；打開後只有煙火聲
 //
 // 整場是「時間 → 畫面」的純函式 (draw(ctx, t))：不累積狀態，掉幀、切到背景再回來都接得上，也能逐格錄影。
 // 閃光：沒有全螢幕閃白，每發都是小範圍細線；系統設定「減少動態」時改成逐站亮起的靜態畫面。
@@ -331,9 +332,9 @@ const NewYearShow = (() => {
     }
 
     // ---------- 聲音 (預設關) ----------
-    // 每座測站一個音，愈北愈高 (五聲音階)，由南到北聽起來是一段往上的旋律
-    const SCALE = [0, 2, 4, 7, 9];
-    const sound = { ctx: null, on: false };
+    // 只有煙火聲，沒有旋律：升空的咻聲、爆開的悶響、火星的劈啪聲，全部即時合成，不下載音檔。
+    // 遠近靠音量、高頻多寡和殘響；左右依測站的經度
+    const sound = { ctx: null, on: false, rig: null };
     function setSound(on) {
         sound.on = on;
         const btn = document.getElementById('ny-sound');
@@ -341,30 +342,100 @@ const NewYearShow = (() => {
         if (!on) { sound.ctx?.suspend?.(); return; }
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) { setSound(false); return; }
-        sound.ctx ??= new AC();
+        if (!sound.ctx) { sound.ctx = new AC(); sound.rig = makeRig(sound.ctx); }
         sound.ctx.resume?.();
     }
-    function note(freq, gain, dur) {
-        const c = sound.ctx, o = c.createOscillator(), g = c.createGain(), now = c.currentTime;
-        o.type = 'triangle';
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(gain, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        o.connect(g).connect(c.destination);
-        o.start(now);
-        o.stop(now + dur + 0.05);
+
+    // 共用的雜訊、殘響和總輸出；ctx 也可以是 OfflineAudioContext (測試和錄預覽用)
+    function makeRig(ctx) {
+        const r = rng(2027), rate = ctx.sampleRate;
+        const buffer = (sec, ch, f) => { const b = ctx.createBuffer(ch, Math.floor(sec * rate), rate); for (let c = 0; c < ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = f(i / rate, d.length / rate); } return b; };
+        const noise = buffer(3, 1, () => r() * 2 - 1);
+        // 劈啪聲：稀疏的短爆點，愈後面愈少
+        let pop = 0;
+        const crackle = buffer(1.8, 1, (t, len) => { if (r() < 95 * (1 - t / len) / rate) pop = 0.4 + r() * 0.6; pop *= Math.exp(-900 / rate); return pop * (r() * 2 - 1); });
+        const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), wet = ctx.createConvolver(), wetGain = ctx.createGain();
+        wet.buffer = buffer(2.4, 2, t => (r() * 2 - 1) * Math.exp(-t * 2.6));
+        wetGain.gain.value = 0.55;
+        master.gain.value = 1.2;
+        limit.threshold.value = -16; limit.ratio.value = 12; limit.attack.value = 0.004; limit.release.value = 0.25;
+        wet.connect(wetGain).connect(master);
+        // 壓縮器來不及壓住爆開的瞬間：最後再用柔性曲線收在 0.9 以內，不破音
+        const soft = ctx.createWaveShaper(), curve = new Float32Array(2049);
+        for (let i = 0; i < curve.length; i++) curve[i] = 0.9 * Math.tanh((i / 1024 - 1) * 1.15);
+        soft.curve = curve;
+        master.connect(limit).connect(soft).connect(ctx.destination);
+        return { ctx, noise, crackle, master, wet };
     }
-    const pitch = k => { const n = Math.round(k * 14); return 220 * 2 ** (Math.floor(n / 5) + SCALE[n % 5] / 12); };
+
+    function envelope(rig, when, peak, attack, dur) {
+        const g = rig.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.exponentialRampToValueAtTime(peak, when + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+        return g;
+    }
+    function send(rig, node, pan, dry) {
+        const d = rig.ctx.createGain();
+        d.gain.value = dry;
+        let out = node;
+        if (rig.ctx.createStereoPanner) { out = rig.ctx.createStereoPanner(); out.pan.value = Math.max(-0.7, Math.min(0.7, pan)); node.connect(out); }
+        out.connect(d).connect(rig.master);
+        out.connect(rig.wet);
+    }
+    function noiseVoice(rig, buffer, type, f0, f1, sweep, q, when, peak, attack, dur, pan, dry, offset = 0) {
+        const src = rig.ctx.createBufferSource(), f = rig.ctx.createBiquadFilter(), g = envelope(rig, when, peak, attack, dur);
+        src.buffer = buffer;
+        f.type = type; f.Q.value = q;
+        f.frequency.setValueAtTime(f0, when);
+        f.frequency.exponentialRampToValueAtTime(f1, when + sweep);
+        src.connect(f).connect(g);
+        send(rig, g, pan, dry);
+        src.start(when, offset);
+        src.stop(when + dur + 0.05);
+    }
+
+    // size 0～1：大發的低、響、拖得久，小發的像在遠處。
+    // 主體放在中頻 (300～3000 Hz)，手機喇叭放不出低音也聽得到
+    function boom(rig, when, size, pan, sparkle, seed) {
+        const r = rng(seed), o = rig.ctx.createOscillator(), g = envelope(rig, when, 0.5 * size, 0.006, 0.25 + 0.4 * size);
+        o.type = 'sine';
+        o.frequency.setValueAtTime(125 - 45 * size + r() * 25, when);
+        o.frequency.exponentialRampToValueAtTime(36 + r() * 8, when + 0.28);
+        o.connect(g);
+        send(rig, g, pan, 0.9);
+        o.start(when);
+        o.stop(when + 0.8);
+        // 爆開的脆響、往下沉的轟聲
+        noiseVoice(rig, rig.noise, 'bandpass', 1700 + 900 * r(), 700, 0.12, 0.7, when, 1.1 * size, 0.003, 0.1 + 0.12 * size, pan, 0.85, r() * 1.2);
+        noiseVoice(rig, rig.noise, 'lowpass', 1800 + 2200 * size, 260, 0.5 + 0.5 * size, 0.5, when, 1.25 * size, 0.005, 0.6 + 1.1 * size, pan, 0.8, r() * 1.2);
+        if (sparkle > 0) noiseVoice(rig, rig.crackle, 'highpass', 1500, 2400, 1, 0.5, when + 0.22 + r() * 0.12, 1.1 * sparkle, 0.12, 1.6, pan, 0.8);
+    }
+    const whoosh = (rig, when, pan, seed) => noiseVoice(rig, rig.noise, 'bandpass', 500, 1900, RISE_S, 2, when, 0.12, RISE_S * 0.7, RISE_S + 0.08, pan, 0.6, rng(seed)() * 1.5);
+    const tick = (rig, when) => noiseVoice(rig, rig.noise, 'bandpass', 1100, 700, 0.05, 3, when, 1.6, 0.003, 0.11, 0, 0.9);
+    const panOf = s => (s.lng - 120.7) * 0.55;
+
+    // 在 (a, b] 之間該響的聲音；at(t) 把演出時間換成音訊時間
+    function soundsBetween(rig, scene, a, b, at) {
+        const hit = t => t > a && t <= b;
+        for (let s = -FUSE_S + 1; s < 0; s++) if (hit(s)) tick(rig, at(s));
+        scene.stations.forEach((s, i) => {
+            if (hit(s.at - RISE_S) && i % 2 === 0) whoosh(rig, at(s.at - RISE_S), panOf(s), 300 + i);
+            // 大小和間隔都不規則，才不會像節拍器
+            if (hit(s.at)) boom(rig, at(s.at) + rng(900 + i)() * 0.09, 0.12 + rng(500 + i)() ** 3 * 0.5, panOf(s), s.kind === 'willow' ? 0.32 : 0.1, 500 + i);
+            if (hit(s.volley) && i % 4 === 0) boom(rig, at(s.volley) + rng(950 + i)() * 0.12, 0.28, panOf(s), 0.3, 700 + i);
+        });
+        scene.big.forEach((g, i) => { if (hit(g.at)) boom(rig, at(g.at), 1, g.tip ? 0 : (g.x - 0.5) * 1.4, 0.7, 60 + i); });
+        for (let k = Math.max(0, Math.floor((a - ENCORE_S) / ENCORE_GAP_S)); ENCORE_S + k * ENCORE_GAP_S <= b; k++) {
+            if (!hit(ENCORE_S + k * ENCORE_GAP_S)) continue;
+            const s = scene.stations[Math.floor(rng(7000 + k)() * scene.stations.length)];
+            boom(rig, at(ENCORE_S + k * ENCORE_GAP_S) + rng(8000 + k)() * 0.25, 0.14 + rng(8100 + k)() * 0.22, panOf(s), 0.25, 8200 + k);
+        }
+    }
     function playBetween(scene, a, b) {
         if (!sound.on || !sound.ctx || sound.ctx.state !== 'running' || b - a > 1) return;   // 剛從背景回來就不補播
-        const n = scene.stations.length;
-        for (let s = -FUSE_S; s < 0; s++) if (s > a && s <= b) note(330, 0.06, 0.12);
-        scene.stations.forEach((s, i) => { if (s.at > a && s.at <= b) note(pitch(i / n), 0.07, 0.9); });
-        for (const big of scene.big) if (big.at > a && big.at <= b) for (const f of [220, 330, 440]) note(f, 0.05, 1.8);
-        if (MORPH_S > a && MORPH_S <= b) [220, 277.2, 330, 440, 554.4, 660].forEach((f, i) => note(f, 0.05, 3 + i * 0.2));
-        const k = Math.floor((b - ENCORE_S) / ENCORE_GAP_S);
-        if (k >= 0 && ENCORE_S + k * ENCORE_GAP_S > a) note(pitch(rng(7000 + k)()), 0.045, 0.9);
+        const now = sound.ctx.currentTime;
+        soundsBetween(sound.rig, scene, a, b, () => now);
     }
 
     // ---------- 播放 ----------
@@ -451,7 +522,7 @@ const NewYearShow = (() => {
     }
 
     return { start, stop, refresh, setSound, isRunning, soundOn: () => sound.on, scene: () => run.scene, reducedMotion,
-             FINALE_S: HOLD_S, _test: { buildScene, place, draw, layout } };
+             FINALE_S: HOLD_S, _test: { buildScene, place, draw, layout, makeRig, soundsBetween } };
 })();
 
 // 側欄的跨年卡片：12/31 預告並可看預演，1/1 可重看；其他日子不顯示。

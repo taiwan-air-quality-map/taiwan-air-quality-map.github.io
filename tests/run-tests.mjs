@@ -97,8 +97,8 @@ try {
     {
         const html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
         const readme = await readFile(path.join(ROOT, 'README.md'), 'utf8');
-        check('index.html 標題為 v3.19.0', /<title>[^<]*v3\.19\.0<\/title>/.test(html));
-        check('README 版本與標題一致 (v3.19.0)', /^# .*v3\.19\.0/m.test(readme));
+        check('index.html 標題為 v3.19.1', /<title>[^<]*v3\.19\.1<\/title>/.test(html));
+        check('README 版本與標題一致 (v3.19.1)', /^# .*v3\.19\.1/m.test(readme));
         const sris = await cdnSriMap();
         for (const [src, hash] of Object.entries(sris)) {
             const re = new RegExp(`(?:src|href)="${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s+integrity="${hash.replace(/[+/]/g, m => '\\' + m)}"\\s+crossorigin="anonymous"`);
@@ -866,7 +866,8 @@ try {
         check('2026-12-31 23:59：倒數指向 2027 且剩 1 分鐘', r.cd.includes('距離 2027') && r.cd.includes('0天 0時 1分 0秒'), r.cd);
         check('2026-12-31 23:59：無節日顯示「2026 穩定巡檢中」', r.lunar.includes('2026 穩定巡檢中'), r.lunar);
         r = await at('2027-01-01T00:00:00+08:00');
-        check('2027-01-01 00:00：倒數改指向 2028', r.cd.includes('距離 2028') && r.cd.includes('365天'), r.cd);
+        // 剛好落在整秒：__setNow 到 updateClocks 之間過了幾毫秒就是「364天 23時 59分 59秒」，兩種都對 (CI 2026-12-30 偶發失敗)
+        check('2027-01-01 00:00：倒數改指向 2028', /距離 2028：(365天 0時 0分 0秒|364天 23時 59分 59秒)/.test(r.cd), r.cd);
         check('2027-01-01 00:00：側欄顯示元旦、畫面顯示新年快樂', r.lunar.includes('元旦（開國紀念日）') && r.greet === '2027 新年快樂', `${r.lunar} / ${r.greet}`);
         const cases = [
             ['2026-04-04T09:00:00+08:00', '兒童節'], ['2026-04-05T09:00:00+08:00', '清明節（民族掃墓節）'],
