@@ -162,12 +162,13 @@ export async function guideChecks({ ROOT, NOW, openPage, check, noErrors, waitDo
         await p.waitFor(waitDone);
         await closeModal(p);
         await wait(1200);
-        const s = await p.evaluate(`(() => { const b = id => document.getElementById(id).getBoundingClientRect(), size = id => [Math.round(b(id).width), Math.round(b(id).height)], hit = (x, y) => b(x).left < b(y).right && b(x).right > b(y).left && b(x).top < b(y).bottom && b(x).bottom > b(y).top;
+        const s = await p.evaluate(`(async () => { const b = id => document.getElementById(id).getBoundingClientRect(), size = id => [Math.round(b(id).width), Math.round(b(id).height)], hit = (x, y) => b(x).left < b(y).right && b(x).right > b(y).left && b(x).top < b(y).bottom && b(x).bottom > b(y).top;
             const m = b('map'), out = { legendOpen: document.getElementById('legend-trigger').getAttribute('aria-expanded'), bodyShown: getComputedStyle(document.getElementById('legend-body')).display !== 'none', sizes: { help: size('help-btn'), tip: size('tip-close'), legend: size('legend-trigger') },
-                overlap: hit('tip', 'help-btn') || hit('tip', 'legend-window'), inMap: ['tip', 'help-btn', 'legend-window'].every(i => b(i).left >= m.left && b(i).right <= m.right && b(i).top >= m.top && b(i).bottom <= m.bottom), timer: getComputedStyle(document.getElementById('countdown-timer')).visibility };
+                overlap: hit('tip', 'help-btn') || hit('tip', 'legend-window') || hit('tip', 'countdown-timer'), inMap: ['tip', 'help-btn', 'legend-window'].every(i => b(i).left >= m.left && b(i).right <= m.right && b(i).top >= m.top && b(i).bottom <= m.bottom), timer: getComputedStyle(document.getElementById('countdown-timer')).visibility };
+            const sb = document.getElementById('stale-banner'), old = [sb.textContent, sb.style.display]; sb.textContent = '微型感測器資料已超過 2 小時沒有更新，請以黑框大圓為準'; sb.style.display = 'block'; await new Promise(r => setTimeout(r, 300)); out.stale = !hit('tip', 'stale-banner') && b('tip').bottom <= m.bottom; [sb.textContent, sb.style.display] = old;
             document.getElementById('tip-close').click(); out.timerAfter = getComputedStyle(document.getElementById('countdown-timer')).visibility; out.timerHit = hit('countdown-timer', 'help-btn'); return out; })()`);
-        ck(`首頁 ${w}×${h}：圖例預設${mobile ? '收合' : '展開'}，「？」、×、圖例標題至少 44×44，互不遮住`, mobile ? '收合' : '展開', s,
-            s.legendOpen === String(!mobile) && s.bodyShown === !mobile && Object.values(s.sizes).every(([a, b]) => a >= 44 && b >= 44) && !s.overlap && s.inMap && s.timer === 'hidden' && s.timerAfter === 'visible' && !s.timerHit);
+        ck(`首頁 ${w}×${h}：圖例預設${mobile ? '收合' : '展開'}，「？」、×、圖例標題至少 44×44，提示不遮住倒數和過期警示`, mobile ? '收合' : '展開', s,
+            s.legendOpen === String(!mobile) && s.bodyShown === !mobile && Object.values(s.sizes).every(([a, b]) => a >= 44 && b >= 44) && !s.overlap && s.inMap && s.timer === 'visible' && s.stale && s.timerAfter === 'visible' && !s.timerHit);
         await p.evaluate(`document.getElementById('legend-trigger').focus(); true`);
         await key(p, 'Enter', 13);
         const t = await p.evaluate(`(() => { const m = document.getElementById('map').getBoundingClientRect(), l = document.getElementById('legend-window').getBoundingClientRect(); return { open: document.getElementById('legend-trigger').getAttribute('aria-expanded'), inMap: l.top >= m.top && l.bottom <= m.bottom && l.right <= m.right }; })()`);

@@ -24,7 +24,7 @@ const Guide = (() => {
     // ---- 提示 ----
     let timer = null;
     const ready = () => $('modal').style.display === 'none' && !newYear.active && !$('help').open
-        && !document.body.classList.contains('rain-mode') && nationalLayer.getLayers().length > 0 && $('national-check').checked;
+        && !document.body.classList.contains('rain-mode') && !document.body.classList.contains('nyi-open') && nationalLayer.getLayers().length > 0 && $('national-check').checked;
 
     function watch() {
         clearInterval(timer);
@@ -39,12 +39,16 @@ const Guide = (() => {
         save();
         $('tip').hidden = false;
         $('tip-text').textContent = TEXT;
-        document.body.classList.add('tip-open');
+        place();
+    }
+    // 「資料過期」警示出現時，提示排在它下面，兩個都看得到
+    function place() {
+        const b = $('stale-banner');
+        $('tip').style.top = b.offsetHeight ? `${b.offsetTop + b.offsetHeight + 8}px` : '';
     }
     function hide() {
         $('tip').hidden = true;
         $('tip-text').textContent = '';
-        document.body.classList.remove('tip-open');
     }
     function finish() {
         clearInterval(timer);
@@ -129,6 +133,7 @@ const Guide = (() => {
     // ---- 事件 ----
     $('help-btn').onclick = () => open($('help-btn'));
     $('tip-close').onclick = finish;
+    new ResizeObserver(place).observe($('stale-banner'));
     $('help').addEventListener('click', e => { if (e.target === $('help')) close(); });   // 點旁邊的暗處
     $('help').addEventListener('close', () => {
         if (location.hash === '#help') history.replaceState(null, '', location.pathname + location.search);
