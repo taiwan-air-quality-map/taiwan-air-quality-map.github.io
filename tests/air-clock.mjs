@@ -93,7 +93,7 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
         d.querySelector('[data-season=autumn]').click(); out.o3 = d.querySelector('.ac-o3')?.textContent ?? ''; d.querySelector('.ac-close').click(); out.closed = !d.open; return out; })()`);
     check('空氣時鐘：點哪裡就是那個小時（24 個都對）', i.hours.every((h, k) => h === k), i.hours.join());
     check('空氣時鐘：中央文字、方向鍵、讀給螢幕閱讀器的文字', i.h13 === '13 時|45%|過去 AQI 超過 100|▲ 通常較差' && i.right.includes('14 時') && i.wrap.includes('23 時') && i.aria === '13 時，過去有 45% 的時間 AQI 超過 100，通常較差', JSON.stringify(i));
-    check('空氣時鐘：表格、換季、臭氧說明、關閉', i.rows === 24 && /^13 45% /.test(i.row13) && i.summer === '夏天的左營，整天都很少偏高0' && i.kept && i.o3.includes('臭氧') && i.closed, JSON.stringify(i));
+    check('空氣時鐘：表格、換季、關閉', i.rows === 24 && /^13 45% /.test(i.row13) && i.summer === '夏天的左營，整天都很少偏高0' && i.kept && i.o3 === '' && i.closed, JSON.stringify(i));
     // 全國每一站、每一季都畫一次：最窄的手機上標題每段一行、不超出、文字不重疊
     await page.setViewport(320, 568, true);
     const all = await page.evaluate(`(async () => { const bad = [], levels = {}, lens = []; const { station_ids } = await (await fetch('air-clock/index.json')).json(); const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:288px;background:#fff;z-index:99999'; document.body.append(box);
@@ -101,6 +101,8 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
             const b = box.getBoundingClientRect(), over = [...box.querySelectorAll('.ac-head span, .ac-sub, .ac-legend, .ac-dial')].some(e => { const r = e.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; }), h = box.querySelector('.ac-head').getBoundingClientRect().height;
             if (over || h > 140 || /undefined|NaN|null|Infinity/.test(box.textContent)) bad.push([doc.name, season, over, Math.round(h), v.head]); } } box.remove(); return { bad, levels, longest: Math.max(...lens) }; })()`);
     check('空氣時鐘：全國每站每季都畫得出來，最窄的手機上不超出、標題不超過 5 行、沒有壞值', all.bad.length === 0, JSON.stringify(all));
+    const xindian = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/4.json')).json(), { season: 'spring' }); return box.querySelector('.ac-o3')?.textContent ?? ''; })()`);
+    check('空氣時鐘：較差的時段主要是臭氧時，說明是前 8 小時平均', xindian.includes('16–20 時') && xindian.includes('60% 主要是臭氧') && xindian.includes('前 8 小時平均'), xindian);
     const lugu = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/203.json')).json(), { season: 'winter' }); return box.textContent; })()`);
     check('空氣時鐘：搬過家、不足三年的站說明原因，不寫較差或較好', lugu.includes('資料還不夠下結論') && lugu.includes('測站搬過家') && lugu.includes('不足 3 年') && !/通常|差別不明顯/.test(lugu.split('怎麼看')[0]), lugu.slice(0, 200));
     // 跨年畫面出現時自動關掉，不擋住倒數
