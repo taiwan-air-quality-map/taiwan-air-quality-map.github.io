@@ -1,9 +1,9 @@
-# 一次性探查：氣象署鄉鎮預報的風、WRF 3 公里模式檔的內容。合併前刪除。
+# 一次性：在測試分支產生跨年預報風的快照。合併前刪除，正式版是 newyear-wind.yml。
 name: 跨年煙塵探查
 on:
   push:
     branches: [claude/newyear-smoke]
-    paths: [.github/workflows/newyear-probe.yml, tools/probe/**]
+    paths: [.github/workflows/newyear-probe.yml, tools/fetch-newyear-w*]
 permissions: {}
 concurrency:
   group: newyear-probe
@@ -21,21 +21,18 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: 鄉鎮預報
-        continue-on-error: true
-        env:
-          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
-        run: mkdir -p out && node tools/probe/town.mjs && node tools/probe/osm.mjs
-      - name: WRF
-        continue-on-error: true
-        run: |
+      - run: |
+          mkdir -p out
+          for q in '水湳中央公園' '中央公園 西屯區 臺中市' '膨鼠森林公園' '膨鼠公園 斗六市' '基隆地標 虎仔山' '花蓮 東大門廣場'; do echo "== $q" >> out/osm.txt; curl -s -A 'taiwan-air-quality-map one-off lookup' -G 'https://nominatim.openstreetmap.org/search' --data-urlencode "q=$q" -d 'format=jsonv2&limit=3&countrycodes=tw&accept-language=zh-TW' | jq -r '.[]|[.lat,.lon,.display_name]|@tsv' >> out/osm.txt; sleep 1.2; done
           pip install -q eccodes numpy
-          python tools/probe/wrf.py
-      - name: 發布到預覽資料分支
+          python tools/fetch-newyear-wrf.py newyear-impact.json none out/wrf.json
+      - env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+        run: node tools/fetch-newyear-wind.mjs --sites newyear-impact.json --wrf out/wrf.json --out out/newyear-wind.json
+      - if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd out && ls -la
-          git init -q && git checkout -q -b newyear-data-preview && git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "跨年煙塵探查"
+          cd out && git init -q && git checkout -q -b newyear-data-preview && git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "跨年預報風快照"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" newyear-data-preview
