@@ -1293,7 +1293,9 @@ function startNewYear(win, nowMs, preview = false) {
     modal.style.display = 'flex';
     document.querySelector('#modal .close-btn').textContent = '回到地圖 ×';
     if (canvas && typeof NewYearShow === 'object') {
-        NewYearShow.start(canvas, { recs: national.recs, year: newYear.year, clock: () => (Date.now() - newYear.showFrom) / 1000 });
+        // 煙火秀畫不出來也不能擋住倒數：零點改放原本的煙火
+        try { NewYearShow.start(canvas, { recs: national.recs, year: newYear.year, clock: () => (Date.now() - newYear.showFrom) / 1000 }); }
+        catch (e) { console.warn('煙火秀無法播放，改放一般煙火', e); }
     }
     stopNewYearTimer();
     newYear.timer = setInterval(() => checkNewYear(Date.now()), NY_TICK_MS);
@@ -1316,7 +1318,7 @@ function renderNewYear(nowMs) {
     document.getElementById('modal').classList.add('celebrate');
     if (!newYear.fired) {
         newYear.fired = true;
-        if (typeof NewYearShow !== 'object') initFireworks();   // newyear.js 沒載入：放原本的煙火
+        if (typeof NewYearShow !== 'object' || !NewYearShow.isRunning()) initFireworks();   // 煙火秀沒載入或放不出來：放原本的煙火
     }
 }
 

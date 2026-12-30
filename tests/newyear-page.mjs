@@ -86,6 +86,15 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         await page.close();
     }
 
+    // 煙火秀放不出來：倒數照走，零點放原本的煙火
+    {
+        const page = await mk();
+        const r = await page.evaluate(`(() => { NewYearShow.start = () => { throw new Error('測試'); }; ${setNow('2026-12-31T23:59:55+08:00')} const a = document.getElementById('dynamic-greeting').textContent;
+            ${setNow('2027-01-01T00:00:00+08:00')} return { a, b: document.getElementById('dynamic-greeting').textContent, old: fireworks.timer !== null }; })()`);
+        check('煙火秀播放失敗：倒數照常，零點改放原本的煙火', r.a === '5' && r.b === '2027 新年快樂' && r.old, JSON.stringify(r));
+        await page.close();
+    }
+
     // 減少動態：靜態畫面
     {
         const page = await mk();
