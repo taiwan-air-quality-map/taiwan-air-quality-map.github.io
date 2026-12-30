@@ -19,6 +19,7 @@ import { newYearChecks, newYearScreenshots } from './newyear-page.mjs';
 import { rainToolChecks } from './rain-tool.mjs';
 import { rainForecastChecks } from './rain-forecast-tool.mjs';
 import { rainPageChecks, rainLayoutChecks } from './rain-page.mjs';
+import { newyearImpactChecks } from './newyear-impact-page.mjs';
 
 // AQ_ROOT 可指向其他版本的網站資料夾 (例如舊版) 做對照
 const ROOT = process.env.AQ_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,13 +80,13 @@ await ensureCdnCache();
 const server = await startServer(ROOT);
 const browser = await launchBrowser();
 
-async function openPage(pages, { delay = 0, onRequest, closeModal = true, timezone, national, rain, rainForecast, history, rose, wind } = {}) {
+async function openPage(pages, { delay = 0, onRequest, closeModal = true, timezone, national, rain, rainForecast, history, rose, wind, newyear, hash = '' } = {}) {
     const page = await browser.newPage();
     if (timezone) await page.send('Emulation.setTimezoneOverride', { timezoneId: timezone });
     await page.setViewport(1366, 768);
-    await page.setRouter(makeRouter(pagedApi(pages, { delay, onRequest }), national, rain, rainForecast, history, rose, wind));
+    await page.setRouter(makeRouter(pagedApi(pages, { delay, onRequest }), national, rain, rainForecast, history, rose, wind, newyear));
     await page.addInitScript(CLOCK_INIT);
-    await page.goto(server.url);
+    await page.goto(server.url + hash);
     if (closeModal) await page.evaluate(`document.getElementById('auto-play-check').checked = false; closeStartModal(); true`);
     return page;
 }
@@ -866,7 +867,8 @@ try {
         check('2026-12-31 23:59：倒數指向 2027 且剩 1 分鐘', r.cd.includes('距離 2027') && r.cd.includes('0天 0時 1分 0秒'), r.cd);
         check('2026-12-31 23:59：無節日顯示「2026 穩定巡檢中」', r.lunar.includes('2026 穩定巡檢中'), r.lunar);
         r = await at('2027-01-01T00:00:00+08:00');
-        check('2027-01-01 00:00：倒數改指向 2028', r.cd.includes('距離 2028') && r.cd.includes('365天'), r.cd);
+        // 剛好落在整秒：__setNow 到 updateClocks 之間過了幾毫秒就是「364天 23時 59分 59秒」，兩種都對 (CI 2026-12-30 偶發失敗)
+        check('2027-01-01 00:00：倒數改指向 2028', /距離 2028：(365天 0時 0分 0秒|364天 23時 59分 59秒)/.test(r.cd), r.cd);
         check('2027-01-01 00:00：側欄顯示元旦、畫面顯示新年快樂', r.lunar.includes('元旦（開國紀念日）') && r.greet === '2027 新年快樂', `${r.lunar} / ${r.greet}`);
         const cases = [
             ['2026-04-04T09:00:00+08:00', '兒童節'], ['2026-04-05T09:00:00+08:00', '清明節（民族掃墓節）'],
@@ -1030,6 +1032,7 @@ try {
         const saveScreenshot = process.argv.includes('--save-screenshots')
             ? async (page, name) => writeFile(path.join(ROOT, '02_data', `screenshot_${name}.png`), await page.screenshot()) : null;
         await rainLayoutChecks({ ...ctx, saveScreenshot });
+        await newyearImpactChecks({ ...ctx, saveScreenshot });
         if (saveScreenshot) await newYearScreenshots({ ...ctx, saveScreenshot });
     }
 
@@ -1046,7 +1049,7 @@ try {
             const v = await page.evaluate(`(() => {
                 const vw = window.innerWidth;
                 const bad = [...document.querySelectorAll('#dashboard button, #dashboard select, #play-status, .switch, #station-status-summary, .map-floating-timer')]
-                    .filter(el => !el.closest('.rain-only'))   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查
+                    .filter(el => !el.closest('.rain-only') && !el.hidden)   // 雨量模式的控制項在空品模式不顯示，另由雨量版面測試檢查；跨年入口平時隱藏，由跨年煙塵測試檢查
                     .map(el => [el.id || el.className || el.tagName, el.getBoundingClientRect()])
                     .filter(([, r]) => r.left < -0.5 || r.right > vw + 0.5 || r.width === 0)
                     .map(([n, r]) => n + ':' + Math.round(r.left) + '-' + Math.round(r.right));

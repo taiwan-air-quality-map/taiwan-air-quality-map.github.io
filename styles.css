@@ -124,11 +124,10 @@ button:hover { opacity: 0.9; transform: translateY(-1px); }
 /* 使用說明與第一次進站的提示 (guide.js) */
 #help-btn { position: absolute; top: 12px; right: 12px; z-index: 1000; width: 44px; height: 44px; padding: 0; border: 2px solid #2c3e50; border-radius: 50%; background: #fff; color: #2c3e50; font-size: 20px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
 #help-btn:hover { transform: none; }
-#tip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; width: max-content; max-width: calc(100% - 140px); min-height: 44px; padding-left: 14px; border-radius: 8px; background: #2c3e50; color: #fff; font-size: 14px; font-weight: bold; line-height: 1.35; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+#tip { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; width: max-content; max-width: calc(100% - 140px); min-height: 44px; padding-left: 14px; border-radius: 8px; background: #2c3e50; color: #fff; font-size: 14px; font-weight: bold; line-height: 1.35; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
 #tip[hidden] { display: none; }
 #tip-close { flex: none; width: 44px; height: 44px; padding: 0; background: none; font-size: 22px; line-height: 1; }
 #tip-close:hover { transform: none; }
-body.tip-open:not(.rain-mode) .map-floating-timer { visibility: hidden; }
 body.national-popup-open #help-btn, body.rain-popup-open #help-btn, body.national-popup-open #tip { visibility: hidden; }
 #help { box-sizing: border-box; width: min(680px, calc(100% - 24px)); max-width: none; max-height: calc(100% - 32px); padding: 0 20px 20px; border: 0; border-radius: 10px; color: #222; font-size: 15px; line-height: 1.6; overscroll-behavior: contain; }
 #help::backdrop { background: rgba(0, 0, 0, 0.55); }
@@ -251,7 +250,7 @@ body.rain-mode .btn-grid { grid-template-columns: 1fr 1fr; }
     #upwind-chip { left: 8px; right: 8px; bottom: 22px; transform: none; width: auto; max-width: none; font-size: 12px; }
     #map-container:has(#upwind-chip.open) .map-floating-legend { visibility: hidden; }
     .map-stale-banner { top: 78px; font-size: 12px; }
-    #tip { left: 8px; right: 64px; width: auto; max-width: none; transform: none; font-size: 13px; padding-left: 10px; }
+    #tip { top: 64px; left: 8px; right: 8px; justify-content: space-between; width: auto; max-width: none; transform: none; font-size: 13px; padding-left: 10px; }
     .map-floating-timer { left: 8px; right: 64px; width: fit-content; margin: 0 auto; transform: none; }
 }
 @media (max-width: 400px) { .map-floating-timer { font-size: 12px; padding: 5px 10px; } }

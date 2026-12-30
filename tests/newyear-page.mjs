@@ -60,6 +60,13 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         check('雨量模式關閉煙火秀：直接回到雨量地圖', rain);
         const snd = await page.evaluate(`(() => { ${setNow('2028-06-01T12:00:00+08:00')} previewNewYear(); const b = document.getElementById('ny-sound'); const a = [b.getAttribute('aria-pressed'), getComputedStyle(b).display]; b.click(); const c = b.getAttribute('aria-pressed'); closeStartModal(); return [...a, c, b.getAttribute('aria-pressed')]; })()`);
         check('聲音預設關閉，按了才開，結束後關掉', snd[0] === 'false' && snd[1] !== 'none' && snd[2] === 'true' && snd[3] === 'false', JSON.stringify(snd));
+        // 用離線音訊把整場聲音算出來：要有聲音、不破音、倒數之前是安靜的
+        const audio = await page.evaluate(`(async () => { const T = NewYearShow._test, rate = 22050, sec = 48, c = new OfflineAudioContext(2, rate * sec, rate), rig = T.makeRig(c);
+            T.soundsBetween(rig, T.buildScene(national.recs, 2027), -11, 36, t => t + 11); const b = await c.startRendering(); let peak = 0, bad = 0;
+            const rms = (x, y) => { let s = 0, n = 0; for (let i = Math.floor((x + 11) * rate); i < (y + 11) * rate; i++) { const v = b.getChannelData(0)[i]; s += v * v; n++; } return +Math.sqrt(s / n).toFixed(4); };
+            for (let k = 0; k < 2; k++) for (const v of b.getChannelData(k)) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); }
+            return { peak: +peak.toFixed(3), bad, before: rms(-11, -9.2), count: rms(-9, -1), sweep: rms(1, 19), finale: rms(21, 25) }; })()`);
+        check('煙火聲：整場算得出來、不破音，齊放最響', audio.bad === 0 && audio.peak > 0.05 && audio.peak < 0.98 && audio.before === 0 && audio.count > 0 && audio.sweep > 0.02 && audio.finale > audio.sweep, JSON.stringify(audio));
         noErrors(page, '煙火秀');
         await page.close();
     }
@@ -145,6 +152,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
     // 跨年卡片與「各地煙火的空品影響」入口
     {
         const page = await mk();
+        await page.evaluate(`window.NewYearImpact = undefined; true`);   // 先當作空品影響的功能沒載入
         const card = iso => page.evaluate(`(() => { __setNow(Date.parse(${JSON.stringify(iso)})); NewYearCard.tick(); const c = document.getElementById('ny-card');
             return { show: !c.hidden && c.offsetHeight > 0, btn: c.hidden ? [] : [...c.querySelectorAll('button')].map(b => b.textContent), text: c.textContent }; })()`);
         const plain = [await card('2026-12-30T12:00:00+08:00'), await card('2027-01-02T00:01:00+08:00')];
