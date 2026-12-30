@@ -1,0 +1,64 @@
+/* 空氣時鐘 (air-clock.js) */
+.ac-open { display: block; width: 100%; padding: 5px 6px; margin-top: 4px; font-size: 12px; font-weight: bold; text-align: center; background: #e7f0fb; color: #174ea6; border: 1px solid #9dc0ee; border-radius: 4px; }
+.ac-open:hover { transform: none; }
+.nat-tabs.ac-docked { grid-template-columns: 1fr 1fr 1fr; }
+.nat-tabs button.ac-open { margin: 0; border: 0; background: #e7f0fb; color: #174ea6; }
+.ac-dialog { box-sizing: border-box; width: min(430px, 100vw); max-width: 100vw; max-height: 100dvh; margin: auto; padding: 0 16px 16px; border: 0; border-radius: 12px; background: #fff; color: #1f2933; overflow-y: auto; overscroll-behavior: contain; }
+.ac-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.ac-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 4px 4px 4px 16px; background: #fff; }
+.ac-top h2 { margin: 0; font-size: 17px; outline: none; }
+.ac-top .ac-close { width: 44px; height: 44px; padding: 0; font-size: 26px; line-height: 1; background: none; color: #333; border: 0; }
+.ac-top .ac-near-btn { min-height: 36px; margin-left: auto; padding: 0 10px; font-size: 13px; background: #e7f0fb; color: #174ea6; border: 1px solid #9dc0ee; border-radius: 18px; }
+.ac-near p { margin: 0 0 4px; font-size: 13px; }
+.ac-near .ac-caution { margin: 4px 0 0; line-height: 1.45; color: #7a4100; }
+.ac-near { margin-bottom: 8px; }
+.ac-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ac-choices button { min-width: 0; min-height: 44px; padding: 3px 2px; font: inherit; font-size: 12px; line-height: 1.3; background: #fff; color: #1f2933; border: 1px solid #9aa5b1; border-radius: 6px; }
+.ac-choices button:hover, .ac-near-btn:hover, .ac-retry:hover { transform: none; }
+.ac-choices b, .ac-choices span { display: block; }
+.ac-choices b { font-size: 14px; }
+.ac-choices button[aria-pressed="true"] { background: #e7f0fb; color: #174ea6; border: 2px solid #174ea6; }
+.ac-status { margin: 12px 0; font-size: 15px; line-height: 1.6; }
+.ac-retry { min-height: 44px; padding: 0 20px; font-size: 15px; background: #174ea6; color: #fff; }
+.ac-panel { display: block; width: 100%; min-height: 40px; margin: -7px 0 15px; background: #e7f0fb; color: #174ea6; border: 1px solid #9dc0ee; }
+.ac-seasons { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #2c3e50; border-radius: 6px; overflow: hidden; }
+.ac-seasons button { min-height: 40px; padding: 0; font: inherit; font-size: 15px; border: 0; border-radius: 0; background: #fff; color: #2c3e50; cursor: pointer; }
+.ac-seasons button:hover { transform: none; }
+.ac-seasons button[aria-pressed="true"] { background: #2c3e50; color: #fff; font-weight: bold; }
+.ac-head { margin: 12px 0 0; font-size: 20px; line-height: 1.35; }
+.ac-head span { display: inline-block; }
+.ac-sub { margin: 5px 0 0; font-size: 14px; line-height: 1.5; }
+.ac-o3 { color: #555; }
+.ac-dial { display: block; width: 100%; max-width: 370px; margin: 4px auto 0; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.ac-dial:focus-visible { outline: 3px solid #174ea6; outline-offset: -2px; border-radius: 12px; }
+.ac-dial text { text-anchor: middle; fill: #1f2933; font-family: inherit; }
+.ac-day { fill: #fff6dc; }
+.ac-night { fill: #e6eaf4; }
+.ac-grid { fill: none; stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 2 3; }
+.ac-dial .ac-worse { fill: #c2410c; }
+.ac-dial .ac-better { fill: #1d6fd1; }
+.ac-dial .ac-even { fill: #9aa5b1; }
+.ac-dial .ac-scale { font-size: 10px; fill: #333; stroke: #fff; stroke-width: 3; paint-order: stroke; }
+.ac-dial .ac-big { font-size: 14px; font-weight: bold; }
+.ac-dial .ac-small { font-size: 13px; fill: #555; }
+.ac-now { fill: #111; }
+.ac-chosen { fill: none; stroke: #111; stroke-width: 2; }
+.ac-dial .ac-mid-hour { font-size: 15px; }
+.ac-dial .ac-mid-pct { font-size: 30px; font-weight: bold; }
+.ac-dial .ac-mid-text { font-size: 12px; fill: #444; }
+.ac-dial .ac-mid-kind { font-size: 14px; font-weight: bold; }
+.ac-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 13px; }
+.ac-key::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; border-radius: 2px; background: #9aa5b1; }
+.ac-key.ac-worse::before { background: #c2410c; }
+.ac-key.ac-better::before { background: #1d6fd1; }
+.ac-tip { margin: 4px 0 0; font-size: 13px; text-align: center; color: #555; }
+.ac-notice { margin: 10px 0 0; padding: 8px 10px; font-size: 13px; line-height: 1.5; background: #fff8e1; border: 1px solid #e5c100; border-radius: 6px; }
+.ac-notice strong { display: block; font-size: 15px; }
+.ac-def { margin: 8px 0; font-size: 13px; line-height: 1.55; color: #444; }
+.ac-body details { border-top: 1px solid #ddd; font-size: 14px; }
+.ac-body summary { padding: 11px 0; font-weight: bold; cursor: pointer; }
+.ac-body ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.6; }
+.ac-table { width: 100%; margin-bottom: 8px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.ac-table caption { padding-bottom: 4px; text-align: left; color: #555; }
+.ac-table th, .ac-table td { padding: 3px 4px; border-bottom: 1px solid #eee; }
+@media (max-width: 480px) { .ac-dialog { width: 100vw; height: 100dvh; border-radius: 0; } }

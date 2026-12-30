@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全國空氣時鐘（預覽）</title>
+<meta name="claude:search" content="全國 84 個國家測站的 24 小時空氣時鐘預覽。選測站和季節、點小時，看過去三年 AQI 超過 100 的時間比例，以及哪幾個小時通常較差或較好。是過去的統計，不是預報。">
+<link rel="stylesheet" href="air-clock.css">
+<style>
+body { margin: 0; color-scheme: light; background: #fff; color: #1f2933; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif; }
+main { box-sizing: border-box; max-width: 430px; margin: 0 auto; padding: 4px 16px 24px; }
+.pick { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 18px; font-weight: bold; }
+.pick select { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; font: inherit; font-size: 16px; color: inherit; background: #fff; border: 1px solid #2c3e50; border-radius: 6px; }
+.ac-seasons button { font-weight: normal; }
+.note { margin: 0 0 6px; font-size: 14px; }
+.try { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
+.try button { min-height: 44px; font: inherit; font-size: 14px; background: #e7f0fb; color: #174ea6; border: 1px solid #9dc0ee; border-radius: 6px; }
+.ac-near-btn { display: none; }
+</style>
+</head>
+<body>
+<main><label class="pick">空氣時鐘 <select id="station"></select></label>
+<p class="note">預覽頁拿不到你的位置，先選一個地點，看定位後的樣子：</p>
+<div class="try" id="try"></div><div id="clock">載入中…</div></main>
+<div id="modal" hidden></div>
+<script>
+// 網站的定位設定 (scripts.js)；這裡用假的位置代替瀏覽器定位，資料直接從 data.js 拿
+const LOCATE = { attempts: [{ timeout: 10000, giveUpMs: 60000 }], coarseM: 1000 };
+</script>
+<script src="rose.js"></script>
+<script src="air-clock.js"></script>
+<script src="data.js"></script>
+<script>
+{
+    const pick = document.getElementById('station'), box = document.getElementById('clock');
+    for (const [county, list] of STATIONS) {
+        const g = document.createElement('optgroup');
+        g.label = county;
+        for (const [id, name] of list) g.append(new Option(name, id, false, id === '54'));
+        pick.append(g);
+    }
+    // 換站時留在同一季
+    const show = () => { const season = box.querySelector('[aria-pressed="true"]')?.dataset.season; AirClock.mount(box, DOCS[pick.value], season ? { season } : {}); };
+    pick.addEventListener('change', show);
+    show();
+    const reply = body => Promise.resolve(new Response(JSON.stringify(body)));
+    window.fetch = url => { const id = String(url).match(/([^/]+)\.json$/)[1]; return reply(id === 'index' ? { schema_version: 1, stations: PLACES } : DOCS[id]); };
+    for (const [name, latitude, longitude, accuracy] of [['高雄 美術館', 22.6565, 120.2866, 30], ['臺北 車站', 25.0478, 121.517, 30], ['南投 日月潭', 23.865, 120.915, 3200], ['澎湖 馬公', 23.565, 119.566, 30]]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `📍 ${name}`;
+        b.onclick = () => { Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: ok => setTimeout(() => ok({ coords: { latitude, longitude, accuracy } }), 300) } }); AirClock.openNearest(); };
+        document.getElementById('try').append(b);
+    }
+}
+</script>
+</body>
+</html>
