@@ -1,0 +1,27 @@
+# 一次性：用真實資料與底圖拍預覽圖。不合併。
+name: 介面預覽圖
+on:
+  push:
+    branches: [claude/uiux-shot]
+permissions: {}
+jobs:
+  shot:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tools/uiux-shot.mjs
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && git init -q && git checkout -q -b uiux-preview && git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "預覽圖"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" uiux-preview
