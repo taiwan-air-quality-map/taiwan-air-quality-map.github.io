@@ -3,6 +3,7 @@ name: 空氣時鐘預覽截圖
 on:
   push:
     branches: [claude/air-clock-data]
+    paths: [shots.mjs]
 permissions: {}
 jobs:
   shots:

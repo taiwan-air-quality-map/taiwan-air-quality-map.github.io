@@ -1,3 +1,4 @@
+// 全國版：用真實資料截幾站的手機畫面
 import { mkdir, writeFile } from 'node:fs/promises';
 import { startServer } from './site/tests/lib/server.mjs';
 import { launchBrowser } from './site/tests/lib/cdp.mjs';
@@ -10,20 +11,16 @@ await size(390, 844);
 await p.goto(server.url);
 await p.evaluate(`document.getElementById('auto-play-check').checked = false; closeStartModal(); true`);
 await p.waitFor(`nationalMarkers.has('moenv-54')`);
-await p.evaluate(`map.setView([22.6748, 120.2929], 12, { animate: false }); true`);
-await wait(4000);
-await p.evaluate(`nationalMarkers.get('moenv-54').openPopup(); true`);
-await wait(3000);
-await shot('popup');
-await p.evaluate(`document.querySelector('.ac-open').click(); true`);
-await p.waitFor(`!!document.querySelector('.ac-dial')`);
-await wait(500);
-for (const s of ['winter', 'spring', 'summer', 'autumn']) { await p.evaluate(`document.querySelector('[data-season=${s}]').click(); document.querySelector('.ac-dialog').scrollTop = 0; true`); await wait(200); await shot(s); }
-await p.evaluate(`document.querySelector('[data-season=winter]').click(); document.querySelectorAll('.ac-dialog summary').forEach(s => s.click()); document.querySelector('.ac-dialog').scrollTop = 620; true`);
-await wait(300); await shot('details');
-await p.evaluate(`document.querySelectorAll('.ac-dialog summary').forEach(s => s.click()); document.querySelector('.ac-dialog').scrollTop = 0; true`);
-await size(320, 568); await wait(300); await shot('winter-320');
-await p.evaluate(`document.querySelector('.ac-dialog').close(); map.closePopup(); map.invalidateSize({animate:false}); map.setView([22.6748, 120.2929], 12, { animate: false }); true`); await wait(800); await p.evaluate(`nationalMarkers.get('moenv-54').openPopup(); true`); await wait(1500); await shot('popup-320'); await p.evaluate(`document.querySelector('.ac-open').click(); true`); await wait(500);
-await size(1280, 800, false); await wait(800); await shot('winter-1280');
+for (const [n, id, season] of [['zuoying', 54, 'winter'], ['zhongming', 31, 'winter'], ['xindian', 4, 'spring'], ['lugu', 203, 'winter'], ['pingzhen', 20, 'winter']]) {
+    await p.evaluate(`(() => { const m = nationalMarkers.get('moenv-${id}'); map.setView(m.getLatLng(), 12, { animate: false }); m.openPopup(); })()`);
+    await p.waitFor(`!!document.querySelector('.ac-open')`);
+    await wait(1500);
+    if (n === 'xindian') await shot('popup');
+    await p.evaluate(`document.querySelector('.ac-open').click(); true`);
+    await p.waitFor(`!!document.querySelector('.ac-dialog .ac-dial')`);
+    await p.evaluate(`document.querySelector('[data-season=${season}]').click(); document.querySelector('.ac-dialog').scrollTop = 0; true`);
+    await wait(300); await shot(n);
+    await p.evaluate(`document.querySelector('.ac-close').click(); map.closePopup(); true`);
+}
 console.log('errors', JSON.stringify(p.errors));
 await b.close(); await server.close(); process.exit(0);
