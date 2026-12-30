@@ -91,7 +91,7 @@ const AirClock = (() => {
         const show = h => {
             const k = s.lean[h], label = k ? `${k > 0 ? '▲' : '▼'} 通常${words[k > 0 ? 0 : 1]}` : '差別不明顯';
             chosen.setAttribute('d', ring(h - 0.5, h + 0.5, R0, R1));
-            [`${h === state.now ? '現在 ' : ''}${h} 時`, pct(s.share[h]), '的時間超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
+            [`${h} 時${h === state.now ? '（現在）' : ''}`, pct(s.share[h]), '過去 AQI 超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
             root.setAttribute('aria-valuenow', h);
             root.setAttribute('aria-valuetext', `${h} 時，過去有 ${pct(s.share[h])} 的時間 AQI 超過 100，${label.replace(/^\S /, '')}`);
         };
@@ -133,6 +133,13 @@ const AirClock = (() => {
         return ul;
     }
 
+    // 每個子句自成一塊，手機上只在逗號後換行，不會把「通常」拆成兩行
+    function headline(text) {
+        const h = node('h3', 'ac-head');
+        h.append(...text.split(/(?<=，)/).map(t => node('span', '', t)));
+        return h;
+    }
+
     // 畫進任何容器：網站的對話框和預覽頁共用
     function mount(box, doc, { now = Date.now(), season = Rose.seasonOf(now) } = {}) {
         const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', hourCycle: 'h23' }).format(now));
@@ -150,7 +157,7 @@ const AirClock = (() => {
             const notice = node('p', 'ac-notice');
             notice.append(node('strong', '', NOTICE), node('span', '', `資料 ${ym(doc.period_start)}–${ym(doc.period_end)}，這一季共 ${s.n.toLocaleString('en-US')} 小時`));
             body.replaceChildren(
-                node('h3', 'ac-head', v.head), node('p', 'ac-sub', v.sub),
+                headline(v.head), node('p', 'ac-sub', v.sub),
                 ...(s.o3_share >= O3_NOTE ? [node('p', 'ac-sub ac-o3', `${ranges(pick(s, 1))}偏高時，有 ${s.o3_share}% 主要是臭氧。它用前 8 小時平均，留著下午的高值，不代表當下的臭氧還很高。`)] : []),
                 dial(doc, state.key, state), legend, node('p', 'ac-tip', '長條越長，過去越常偏高。點一下可看每個小時。'), notice,
                 node('p', 'ac-def', 'AQI 超過 100 是環境部的「對敏感族群不健康」以上。「好」與「差」是和同一季的其他時段比，不代表空氣一定好，出門前請看即時 AQI。'),
@@ -175,6 +182,8 @@ const AirClock = (() => {
             document.body.append(dialog);
         }
         const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-bar'), box = node('div', 'ac-box', '載入中…'), title = node('h2', '', `${name}空氣時鐘`);
+        title.tabIndex = -1;
+        title.autofocus = true;   // 開啟時焦點放標題，讀螢幕軟體先念名稱，也不會一打開就框住關閉鈕
         close.type = 'button';
         close.setAttribute('aria-label', '關閉空氣時鐘');
         close.onclick = () => dialog.close();
