@@ -6,7 +6,7 @@ name: 測試與部署
 
 on:
   push:
-    branches-ignore: [moenv-data, moenv-data-preview, rain-data, rain-data-preview, rose-data, rose-data-prev, gh-pages]
+    branches-ignore: [moenv-data, moenv-data-preview, rain-data, rain-data-preview, rose-data, rose-data-prev, newyear-data, newyear-data-preview, gh-pages]
   pull_request:
   workflow_dispatch:
 
@@ -44,6 +44,7 @@ jobs:
             02_data/screenshot_national_1280.png
             02_data/screenshot_national_3*.png
             02_data/screenshot_upwind_*.png
+            02_data/screenshot_nyi_*.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -90,6 +91,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html scripts.js rain.js rose.js upwind.js styles.css holidays.js solar-terms.js _site/
+          cp newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5

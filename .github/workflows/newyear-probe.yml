@@ -1,17 +1,16 @@
-# 一次性：在測試分支產生跨年預報風的快照。合併前刪除，正式版是 newyear-wind.yml。
-name: 跨年煙塵探查
+# 一次性：用真實底圖拍預覽圖。合併前刪除。
+name: 跨年煙塵預覽
 on:
   push:
     branches: [claude/newyear-smoke]
-    paths: [.github/workflows/newyear-probe.yml, tools/fetch-newyear-w*]
 permissions: {}
 concurrency:
   group: newyear-probe
   cancel-in-progress: true
 jobs:
-  probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  shot:
+    runs-on: windows-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -21,18 +20,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: |
-          mkdir -p out
-          for q in '水湳中央公園' '中央公園 西屯區 臺中市' '膨鼠森林公園' '膨鼠公園 斗六市' '基隆地標 虎仔山' '花蓮 東大門廣場'; do echo "== $q" >> out/osm.txt; curl -s -A 'taiwan-air-quality-map one-off lookup' -G 'https://nominatim.openstreetmap.org/search' --data-urlencode "q=$q" -d 'format=jsonv2&limit=3&countrycodes=tw&accept-language=zh-TW' | jq -r '.[]|[.lat,.lon,.display_name]|@tsv' >> out/osm.txt; sleep 1.2; done
-          pip install -q eccodes numpy
-          python tools/fetch-newyear-wrf.py newyear-impact.json none out/wrf.json
-      - env:
-          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
-        run: node tools/fetch-newyear-wind.mjs --sites newyear-impact.json --wrf out/wrf.json --out out/newyear-wind.json
-      - if: always()
+      - run: node tools/probe-shot.mjs
+      - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out && git init -q && git checkout -q -b newyear-data-preview && git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "跨年預報風快照"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "預覽圖"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" newyear-data-preview

@@ -1,0 +1,89 @@
+# 跨年煙塵推估用的預報風，與元旦凌晨的測站實測，發布到 newyear-data 分支 (每次只保留一個 commit)。
+# 12/30 到 1/1 以外的日子第一步就結束，不抓任何資料。零點前 30 分鐘起風不再更新，元旦拿「放煙火之前的推估」對照實測。
+# 實測從網站自己的 24 小時趨勢檔存下來，不多用環境部的額度。
+name: 跨年煙塵資料
+
+on:
+  workflow_run:
+    workflows: [環境部國家測站資料]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: newyear-data-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: 看日期
+        id: day
+        run: |
+          d=$(TZ=Asia/Taipei date +%m%d)
+          case "$d" in 1230|1231|0101) echo "go=1" >> "$GITHUB_OUTPUT" ;; *) echo "今天 $d，不用跑" ;; esac
+
+      - uses: actions/checkout@v5
+        if: steps.day.outputs.go
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        if: steps.day.outputs.go
+        with:
+          node-version: 22
+
+      - name: 取回上一版
+        if: steps.day.outputs.go
+        run: |
+          mkdir -p prev out work
+          for f in newyear-wind.json newyear-obs.json; do
+            curl -sf --max-time 30 -o "prev/$f" "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/newyear-data/$f" || { rm -f "prev/$f"; echo "沒有上一版 $f"; }
+          done
+
+      # 模式檔每個時間約 180 MB，只在有新的一輪時才下載；失敗時沿用上一版的高處風
+      - name: 高處風 (氣象署 WRF)
+        if: steps.day.outputs.go
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          [ "$(node -e "import('./tools/fetch-newyear-wind.mjs').then(m=>console.log(Date.now()<m.freezeAt(JSON.parse(require('fs').readFileSync('newyear-impact.json')).year)))")" = true ] || exit 0
+          pip install -q eccodes numpy
+          python tools/fetch-newyear-wrf.py newyear-impact.json prev/newyear-wind.json work/wrf.json
+
+      - name: 地面風 (氣象署鄉鎮預報)
+        if: steps.day.outputs.go
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+        run: node tools/fetch-newyear-wind.mjs --sites newyear-impact.json --wrf work/wrf.json --prev prev/newyear-wind.json --out out/newyear-wind.json
+
+      - name: 元旦實測
+        if: steps.day.outputs.go
+        continue-on-error: true
+        run: |
+          curl -sf --max-time 30 -o work/history.json "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/moenv-data/moenv-history.json"
+          node tools/save-newyear-obs.mjs --sites newyear-impact.json --history work/history.json --prev prev/newyear-obs.json --out out/newyear-obs.json
+
+      - name: 發布
+        if: steps.day.outputs.go
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ github.ref == 'refs/heads/main' && 'newyear-data' || 'newyear-data-preview' }}
+        run: |
+          cd out
+          for f in newyear-wind.json newyear-obs.json; do [ -f "$f" ] || cp "../prev/$f" "$f" 2>/dev/null || true; done
+          ls *.json >/dev/null 2>&1 || { echo '沒有可發布的檔案'; exit 0; }
+          if diff -rq . ../prev >/dev/null; then echo '內容沒變，不發布'; exit 0; fi
+          git init -q
+          git checkout -q -b "$TARGET"
+          git add *.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "跨年煙塵資料 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$TARGET"

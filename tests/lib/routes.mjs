@@ -60,7 +60,7 @@ const EMPTY_ROSE = u => (u.pathname.endsWith('/index.json') ? { body: '{"schema_
 const EMPTY_WIND = () => ({ body: '{"schema_version":1,"time":"2026-12-11T09:00:00.000Z","stations":[]}', headers: { 'Content-Type': 'application/json' } });
 
 // rainHandler 未指定時雨量資料回 404 (等同 rain-data 分支還沒建立)；沒切到雨量模式的測試不會發出這個請求
-export function makeRouter(apiHandler, nationalHandler = EMPTY_NATIONAL, rainHandler = null, forecastHandler = null, historyHandler = EMPTY_HISTORY, roseHandler = EMPTY_ROSE, windHandler = EMPTY_WIND) {
+export function makeRouter(apiHandler, nationalHandler = EMPTY_NATIONAL, rainHandler = null, forecastHandler = null, historyHandler = EMPTY_HISTORY, roseHandler = EMPTY_ROSE, windHandler = EMPTY_WIND, newyearHandler = null) {
     return async (url, req) => {
         const u = new URL(url);
         if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') return null;
@@ -74,6 +74,7 @@ export function makeRouter(apiHandler, nationalHandler = EMPTY_NATIONAL, rainHan
         if (u.hostname === NATIONAL_HOST && u.pathname.endsWith('/moenv-data/moenv-history.json')) return historyHandler(u, req);
         if (u.hostname === NATIONAL_HOST && u.pathname.includes('/rose-data/roses/')) return roseHandler(u, req);
         if (u.hostname === NATIONAL_HOST && u.pathname.endsWith('/rain-data/cwa-wind.json')) return windHandler(u, req);
+        if (newyearHandler && u.hostname === NATIONAL_HOST && u.pathname.includes('/newyear-data/')) return newyearHandler(u, req);
         if (rainHandler && u.hostname === NATIONAL_HOST && u.pathname.endsWith('/rain-data/rain-stations.json')) return rainHandler(u, req);
         if (forecastHandler && u.hostname === NATIONAL_HOST && u.pathname.endsWith('/rain-data/rain-forecast.json')) return forecastHandler(u, req);
         return { status: 404, body: 'blocked by test router' };
