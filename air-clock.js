@@ -91,7 +91,7 @@ const AirClock = (() => {
         const show = h => {
             const k = s.lean[h], label = k ? `${k > 0 ? '▲' : '▼'} 通常${words[k > 0 ? 0 : 1]}` : '差別不明顯';
             chosen.setAttribute('d', ring(h - 0.5, h + 0.5, R0, R1));
-            [`${h} 時${h === state.now ? '（現在）' : ''}`, pct(s.share[h]), '過去 AQI 超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
+            [`${h === state.now ? '現在 ' : ''}${h} 時`, pct(s.share[h]), '過去 AQI 超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
             root.setAttribute('aria-valuenow', h);
             root.setAttribute('aria-valuetext', `${h} 時，過去有 ${pct(s.share[h])} 的時間 AQI 超過 100，${label.replace(/^\S /, '')}`);
         };
