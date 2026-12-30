@@ -100,7 +100,7 @@ const NewYearShow = (() => {
     // 橫向：左邊文字與年份、右邊台灣；直向：上面文字與年份、下面台灣。HTML 文字的位置在 styles.css (.new-year.celebrate)
     function layout(w, h) {
         const wide = w > h;
-        const map = wide ? { x: w * 0.47, y: h * 0.05, w: w * 0.51, h: h * 0.9 } : { x: w * 0.03, y: h * 0.335, w: w * 0.94, h: h * 0.545 };
+        const map = wide ? { x: w * 0.47, y: h * 0.05, w: w * 0.51, h: h * 0.9 } : { x: w * 0.03, y: h * 0.335, w: w * 0.94, h: h * 0.525 };
         const digits = wide ? { x: w * 0.05, y: h * 0.44, w: w * 0.4, h: h * 0.34 } : { x: w * 0.12, y: h * 0.205, w: w * 0.76, h: h * 0.12 };
         const scale = Math.min(map.w / ((BOX.e - BOX.w) * KX), map.h / (BOX.n - BOX.s));
         const ox = map.x + (map.w - (BOX.e - BOX.w) * KX * scale) / 2, oy = map.y + (map.h - (BOX.n - BOX.s) * scale) / 2;
@@ -454,111 +454,48 @@ const NewYearShow = (() => {
              FINALE_S: HOLD_S, _test: { buildScene, place, draw, layout } };
 })();
 
-// 側欄的跨年卡片：12/31 預告並可看預演；1/1 比較跨年前後各國家測站的 PM2.5；其他日子不顯示。
-// 比較用 24 小時趨勢檔 (moenv-history.json)，不另外抓資料；元旦晚上趨勢檔不再含跨年前的小時，比較就自動收起。
+// 側欄的跨年卡片：12/31 預告並可看預演，1/1 可重看；其他日子不顯示。
+// 各地煙火的空品影響是另一個功能：頁面上有 NewYearImpact.open() 時才出現入口，沒有就不顯示。
 const NewYearCard = (() => {
-    const BEFORE_H = [-3, -2, -1];   // 12/31 21、22、23 時
-    const AFTER_H = [1, 2, 3];       // 1/1 1、2、3 時；0 時跨在中間，兩邊都不算
-    const MIN_BEFORE = 2;            // 跨年前至少要有幾小時的資料
-    const NOTABLE = 5;               // 平均差多少 μg/m³ 才算有變化 (本站自訂；測站每小時的數值本來就會上下跳幾個單位)
-    const TOP = 5;
     let shown = '';
+    const hasImpact = () => typeof NewYearImpact === 'object' && typeof NewYearImpact?.open === 'function';
 
-    const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
-
-    // 回傳 { hours: 跨年後已有幾小時, rows: [{ rec, before, after, diff }] (上升多的在前) }；資料不足時 null
-    function compare(target, recs = national.recs) {
-        if (trend.start === null) return null;
-        const col = h => Math.round((target + h * HOUR_MS - trend.start) / HOUR_MS);
-        const rows = [], seen = new Set();
-        for (const rec of recs) {
-            const vals = trendValues(rec, 'pm25');
-            const pick = hs => hs.map(h => [h, vals[col(h)] ?? null]).filter(([, v]) => v !== null);
-            const b = pick(BEFORE_H), a = pick(AFTER_H);
-            if (b.length < MIN_BEFORE || a.length === 0) continue;
-            a.forEach(([h]) => seen.add(h));
-            const before = mean(b.map(([, v]) => v)), after = mean(a.map(([, v]) => v));
-            rows.push({ rec, before, after, diff: after - before });
-        }
-        if (rows.length === 0) return null;
-        return { hours: Math.max(...seen), rows: rows.sort((x, y) => y.diff - x.diff) };
+    function openImpact() {
+        if (newYear.active) closeStartModal();
+        NewYearImpact.open();
     }
 
-    function el(tag, text = '', cls = '') {
+    function el(tag, text, onclick, cls) {
         const e = document.createElement(tag);
         e.textContent = text;
-        if (cls) e.className = cls;
+        if (onclick) { e.type = 'button'; e.onclick = onclick; e.className = cls; }
         return e;
     }
 
-    function playButton(text) {
-        const b = el('button', text, 'ny-play');
-        b.type = 'button';
-        b.onclick = () => previewNewYear();
-        return b;
-    }
-
-    function compareNodes(year, cmp) {
-        const up = cmp.rows.filter(r => r.diff >= NOTABLE).length, down = cmp.rows.filter(r => r.diff <= -NOTABLE).length;
-        const nodes = [el('p', `${cmp.rows.length} 座國家測站：${up} 站上升、${down} 站下降、${cmp.rows.length - up - down} 站變化不大。`)];
-        const top = cmp.rows.filter(r => r.diff >= NOTABLE).slice(0, TOP);
-        if (top.length > 0) {
-            const list = el('div', '', 'ny-rows');
-            for (const { rec, before, after, diff } of top) {
-                const b = el('button');
-                b.type = 'button';
-                b.append(el('span', `${rec.city} ${rec.name}`), el('span', `${Math.round(before)} → ${Math.round(after)}`), el('b', `+${Math.round(diff)}`));
-                b.onclick = () => {
-                    const m = nationalMarkers.get(rec.id);
-                    if (!m) return;
-                    pauseAutoPlay();
-                    const check = document.getElementById('national-check');
-                    if (!check.checked) { check.checked = true; drawNational(); }
-                    map.setView(m.getLatLng(), 12, { animate: false });
-                    m.openPopup();
-                };
-                list.appendChild(b);
-            }
-            nodes.push(el('p', '上升最多的測站（PM2.5，μg/m³），點了看趨勢：'), list);
-        }
-        const last = cmp.hours;
-        nodes.push(el('p', `前：${year - 1}/12/31 21 到 23 時平均。後：1/1 ${last === 1 ? '1 時（資料會陸續補上）' : `1 到 ${last} 時平均`}。差 ${NOTABLE} 以上才算上升或下降。`
-            + '離煙火近、又在下風處的測站才比較可能量到；風、雨和車流也會讓數值改變，所以不能直接說是煙火造成的。', 'ny-note'));
-        return nodes;
-    }
-
     // 每分鐘呼叫一次；內容沒變就不重畫
-    async function tick(now = Date.now()) {
+    function tick(now = Date.now()) {
         const box = document.getElementById('ny-card');
         if (!box) return;
         const { year, month, day } = twParts(now);
         const eve = month === 12 && day === 31, first = month === 1 && day === 1;
-        if (!eve && !first) { box.hidden = true; shown = ''; return; }
-        let key, nodes;
-        if (eve) {
-            key = `eve${year}`;
-            nodes = [el('h2', '🎆 今晚跨年煙火'), el('p', '讓這頁開著，23:59:50 自動開始倒數，零點由全台測站接力放煙火。'), playButton('先看預演')];
-        } else {
-            const target = twMidnight(year, 1, 1);
-            await loadTrend();
-            const cmp = compare(target);
-            key = `day${year}${cmp ? trend.start + JSON.stringify(cmp.rows.map(r => [r.rec.id, r.diff])) : now < target + 12 * HOUR_MS ? `${trend.ok}wait` : 'none'}`;
-            nodes = [el('h2', cmp || key.endsWith('wait') ? '🎆 跨年前後的 PM2.5' : `🎆 ${year} 新年快樂`)];
-            if (cmp) nodes.push(...compareNodes(year, cmp));
-            else if (key.endsWith('wait')) nodes.push(el('p', trend.ok === false ? '測站資料暫時抓不到，稍後會自動再試。' : '跨年後的第一筆數值通常凌晨 1 點半以後才有，到時會自動顯示在這裡。'));
-            nodes.push(playButton('重看煙火'));
-        }
+        const key = eve || first ? `${year}-${month}-${hasImpact()}` : '';
         if (key === shown) return;
         shown = key;
-        box.replaceChildren(...nodes);
-        box.hidden = false;
+        box.hidden = key === '';
+        if (box.hidden) return;
+        box.replaceChildren(
+            el('h2', eve ? '🎆 今晚跨年煙火' : `🎆 ${year} 新年快樂`),
+            el('p', eve ? '讓這頁開著，23:59:50 自動開始倒數，零點由全台測站接力放煙火。' : '每座國家測站一發，顏色是它現在的空品。'),
+            el('button', eve ? '先看預演' : '重看煙火', () => previewNewYear(), 'ny-play'),
+            ...(hasImpact() ? [el('button', '看各地煙火的空品影響', openImpact, 'ny-more')] : []));
     }
 
-    return { tick, compare };
+    return { tick, hasImpact, openImpact };
 })();
 
 window.addEventListener('load', () => {
     document.getElementById('ny-sound').onclick = () => NewYearShow.setSound(!NewYearShow.soundOn());
+    document.getElementById('ny-impact').onclick = () => NewYearCard.openImpact();
     NewYearCard.tick();
     setInterval(() => NewYearCard.tick(), 60 * 1000);
 });

@@ -4,8 +4,6 @@ import { nationalApi } from './lib/routes.mjs';
 import { realFixture } from './moenv-history-tool.mjs';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const json = v => () => ({ body: JSON.stringify(v), headers: { 'Content-Type': 'application/json' } });
-const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00'), HOUR = 3600 * 1000;
 const setNow = iso => `__setNow(Date.parse(${JSON.stringify(iso)})); updateClocks();`;
 
 async function stationsAt(iso) {
@@ -15,21 +13,9 @@ async function stationsAt(iso) {
     return { source: 'test', fetchedAt: time, latest: time, count: stations.length, stations };
 }
 
-// 趨勢檔：latest 時往前 24 小時。預設每站 10；1 號站跨年後升到 40、2 號站降到 2、4 號站跨年前只有 1 小時、5 號站跨年後沒有資料
-function historyAt(iso, stations) {
-    const end = Date.parse(iso), start = end - 23 * HOUR, out = {};
-    const at = f => Array.from({ length: 24 }, (_, i) => f((start + i * HOUR - MIDNIGHT) / HOUR));
-    for (const s of stations) out[s.id] = { aqi: at(() => 30), pm25: at(() => 10) };
-    out['1'].pm25 = at(h => (h === 0 ? 300 : h > 0 ? 40 : 10));   // 0 時的極端值不該算進任何一邊
-    out['2'].pm25 = at(h => (h > 0 ? 2 : 10));
-    out['4'].pm25 = at(h => (h < -1 ? null : 50));
-    out['5'].pm25 = at(h => (h > 0 ? null : 10));
-    out['6'].pm25 = at(h => (h > 0 ? 14 : 10));   // 差 4：不算上升
-    return { source: 'test', start: new Date(start).toISOString(), hours: 24, stations: out };
-}
-
 export async function newYearChecks({ openPage, check, noErrors, waitDone, pages }) {
     const doc = await stationsAt('2026-12-31T23:00:00+08:00');
+    const IMPACT = `window.NewYearImpact = { open() {} };`;
     const mk = async (opt = {}) => { const page = await openPage(pages, { national: nationalApi(doc), ...opt }); await page.waitFor(waitDone); return page; };
 
     {
@@ -119,13 +105,13 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         const bad = [];
         for (const [w, h, mobile] of [[1366, 768, false], [375, 812, true], [320, 640, true], [812, 300, true], [768, 1024, true], [1920, 1080, false]]) {
             await page.setViewport(w, h, mobile);
-            const r = await page.evaluate(`(async () => { newYear.dismissed = null; ${setNow('2027-01-01T00:00:00+08:00')} ${setNow('2027-01-01T00:00:40+08:00')} await new Promise(r => setTimeout(r, 250));
+            const r = await page.evaluate(`(async () => { ${IMPACT} newYear.dismissed = null; ${setNow('2027-01-01T00:00:00+08:00')} ${setNow('2027-01-01T00:00:40+08:00')} await new Promise(r => setTimeout(r, 250));
                 const box = e => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
                 const btn = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
-                const q = s => document.querySelector(s), out = { digits: NewYearShow._test.layout(innerWidth, innerHeight).digits, greet: box(q('#dynamic-greeting')), brand: box(q('.brand-text')), caption: box(q('#ny-caption')), close: btn(q('.close-btn')), sound: btn(q('#ny-sound')) };
+                const q = s => document.querySelector(s), out = { digits: NewYearShow._test.layout(innerWidth, innerHeight).digits, greet: box(q('#dynamic-greeting')), brand: box(q('.brand-text')), caption: box(q('#ny-caption')), close: btn(q('.close-btn')), sound: btn(q('#ny-sound')), impact: btn(q('#ny-impact')) };
                 closeStartModal(); return out; })()`);
             const names = Object.keys(r);
-            for (const n of names) if (r[n].x < 0 || r[n].y < 0 || r[n].x + r[n].w > w + 0.5 || r[n].y + r[n].h > h + 0.5) bad.push(`${w}x${h} ${n} 超出畫面`);
+            for (const n of names) if (r[n].h === 0 || r[n].x < 0 || r[n].y < 0 || r[n].x + r[n].w > w + 0.5 || r[n].y + r[n].h > h + 0.5) bad.push(`${w}x${h} ${n} 超出畫面`);
             for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
                 const a = r[names[i]], b = r[names[j]];
                 if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) bad.push(`${w}x${h} ${names[i]}×${names[j]}`);
@@ -147,49 +133,33 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         await page.close();
     }
 
-    // 跨年卡片
+    // 跨年卡片與「各地煙火的空品影響」入口
     {
-        let hist = historyAt('2027-01-01T00:00:00+08:00', doc.stations), reqs = 0;
-        const page = await mk({ history: () => { reqs++; return json(hist)(); } });
-        const card = iso => page.evaluate(`(async () => { __setNow(Date.parse(${JSON.stringify(iso)})); trend.nextAt = 0; await NewYearCard.tick(); const c = document.getElementById('ny-card');
-            return { show: !c.hidden && c.offsetHeight > 0, text: c.textContent, rows: [...c.querySelectorAll('.ny-rows button')].map(b => b.textContent) }; })()`);
+        const page = await mk();
+        const card = iso => page.evaluate(`(() => { __setNow(Date.parse(${JSON.stringify(iso)})); NewYearCard.tick(); const c = document.getElementById('ny-card');
+            return { show: !c.hidden && c.offsetHeight > 0, btn: c.hidden ? [] : [...c.querySelectorAll('button')].map(b => b.textContent), text: c.textContent }; })()`);
         const plain = [await card('2026-12-30T12:00:00+08:00'), await card('2027-01-02T00:01:00+08:00')];
-        const none = reqs;
-        const eve = await card('2026-12-31T09:00:00+08:00');
-        check('跨年卡片：平常日不顯示、不多抓資料；12/31 預告並可看預演', plain.every(p => !p.show) && none === 0 && reqs === 0 && eve.show && /23:59:50/.test(eve.text) && /先看預演/.test(eve.text), JSON.stringify({ plain, none, reqs, eve }));
-        const w = await card('2027-01-01T00:10:00+08:00');
-        check('跨年卡片：跨年後的數值還沒到時照實說', w.show && w.rows.length === 0 && /凌晨 1 點半以後才有/.test(w.text), w.text);
-        hist = historyAt('2027-01-01T01:00:00+08:00', doc.stations);
-        const one = await card('2027-01-01T01:35:00+08:00');
-        check('跨年卡片：只有 1 小時資料時寫明', one.rows.length === 1 && /後：1\/1 1 時（資料會陸續補上）/.test(one.text), one.text);
-        hist = historyAt('2027-01-01T08:00:00+08:00', doc.stations);
-        const c = await card('2027-01-01T08:30:00+08:00'), n = doc.stations.length;
-        check('跨年卡片：前 3 小時與後 3 小時平均相比；資料不足的站不算，0 時不算，差 5 以上才算變化',
-            c.rows.length === 1 && /10 → 40\+30$/.test(c.rows[0]) && c.text.includes(`${n - 2} 座國家測站：1 站上升、1 站下降、${n - 4} 站變化不大`), c.text);
-        check('跨年卡片：寫明不能直接說是煙火造成', /不能直接說是煙火造成/.test(c.text));
-        const pop = await page.evaluate(`(() => { document.querySelector('.ny-rows button').click(); return document.querySelector('.leaflet-popup-content')?.textContent.slice(0, 20); })()`);
-        check('跨年卡片：點測站會移到該站並打開彈窗', new RegExp(doc.stations.find(s => s.id === '1').name).test(pop || ''), pop);
-        hist = historyAt('2027-01-01T22:00:00+08:00', doc.stations);
-        const old = await card('2027-01-01T22:30:00+08:00');
-        check('跨年卡片：趨勢檔不再含跨年前的小時後，不再比較，仍可重看', old.show && old.rows.length === 0 && !/站上升/.test(old.text) && /重看煙火/.test(old.text), old.text);
-        for (const w2 of [375, 320]) {
-            await page.setViewport(w2, 700, true);
-            hist = historyAt('2027-01-01T08:00:00+08:00', doc.stations);
-            await card('2027-01-01T08:30:00+08:00');
-            const o = await page.evaluate(`(() => { const d = document.getElementById('dashboard'); return [d.scrollWidth - d.clientWidth, [...document.querySelectorAll('#ny-card *')].every(e => e.getBoundingClientRect().right <= innerWidth)]; })()`);
-            check(`跨年卡片：${w2}px 寬不溢出`, o[0] <= 0 && o[1], JSON.stringify(o));
-        }
+        const eve = await card('2026-12-31T09:00:00+08:00'), first = await card('2027-01-01T09:00:00+08:00');
+        check('跨年卡片：12/31 預告並可看預演，1/1 可重看，其他日子不顯示', plain.every(p => !p.show) && eve.show && /23:59:50/.test(eve.text) && eve.btn.join() === '先看預演' && first.show && first.btn.join() === '重看煙火', JSON.stringify({ plain, eve, first }));
+        await page.evaluate(`document.querySelector('.ny-play').click(); true`);
+        check('跨年卡片：按「重看煙火」開始重看', await page.evaluate(`newYear.active && newYear.preview && /重看/.test(document.querySelector('.brand-text').textContent)`));
+        const state = `(() => { const b = document.getElementById('ny-impact'); return b.offsetHeight > 0; })()`;
+        const seen = await page.evaluate(`(() => { __setNow(newYear.target + 40000); checkNewYear(Date.now()); const off = ${state};
+            window.__opened = 0; window.NewYearImpact = { open() { window.__opened++; } }; __setNow(newYear.target + 5000); checkNewYear(Date.now()); const early = ${state};
+            __setNow(newYear.target + 40000); checkNewYear(Date.now()); const on = ${state}; document.getElementById('ny-impact').click();
+            return { off, early, on, opened: window.__opened, modal: document.getElementById('modal').style.display }; })()`);
+        const more = await card('2027-01-01T09:00:00+08:00');
+        check('空品影響入口：功能不在時不出現；在的時候放完一輪才出現，按了先回地圖再打開', !seen.off && !seen.early && seen.on && seen.opened === 1 && seen.modal === 'none' && more.btn.join() === '重看煙火,看各地煙火的空品影響', JSON.stringify({ seen, more }));
         noErrors(page, '跨年卡片');
         await page.close();
     }
 }
 
-// 版面截圖 (資料為 2026-12-28 的真實回應，時間平移；跨年前後的變化是模擬數字)
+// 版面截圖 (資料為 2026-12-28 的真實回應，時間平移)
 export async function newYearScreenshots({ openPage, saveScreenshot, waitDone, pages }) {
     const doc = await stationsAt('2026-12-31T23:00:00+08:00');
-    const hist = historyAt('2027-01-01T08:00:00+08:00', doc.stations);
     for (const [name, w, h, mobile] of [['1280', 1280, 800, false], ['375', 375, 812, true]]) {
-        const page = await openPage(pages, { national: nationalApi(doc), history: json(hist) });
+        const page = await openPage(pages, { national: nationalApi(doc) });
         await page.setViewport(w, h, mobile);
         await page.waitFor(waitDone);
         for (const [label, iso] of [['countdown', '2026-12-31T23:59:55.2+08:00'], ['south', '2027-01-01T00:00:01.2+08:00'], ['middle', '2027-01-01T00:00:08+08:00'], ['volley', '2027-01-01T00:00:22.2+08:00'], ['final', '2027-01-01T00:00:33+08:00']]) {
@@ -199,7 +169,7 @@ export async function newYearScreenshots({ openPage, saveScreenshot, waitDone, p
         }
         await page.evaluate(`closeStartModal(); true`);
         await wait(2000);
-        await page.evaluate(`(async () => { __setNow(Date.parse('2027-01-01T08:30:00+08:00')); trend.nextAt = 0; await NewYearCard.tick(); document.getElementById('ny-card').scrollIntoView({ block: 'start' }); return true; })()`);
+        await page.evaluate(`(() => { __setNow(Date.parse('2026-12-31T20:00:00+08:00')); updateClocks(); NewYearCard.tick(); document.getElementById('ny-card').scrollIntoView({ block: 'start' }); return true; })()`);
         await wait(300);
         await saveScreenshot(page, `newyear_show_${name}_card`);
         await page.close();

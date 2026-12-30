@@ -1333,6 +1333,8 @@ function renderNewYearCaption(nowMs) {
         else text = `此刻全台 ${scene.stations.length} 座測站：${qualityLevels.filter(l => scene.count[l]).map(l => `${l} ${scene.count[l]}`).join('、')}（${formatTW(national.latest).slice(-5)} 資料）`;
     }
     if (el.textContent !== text) el.textContent = text;
+    // 放完一輪才出現；各地煙火評估的功能不在時不顯示
+    document.getElementById('ny-impact').hidden = !(scene && t >= NewYearShow.FINALE_S && NewYearCard.hasImpact());
 }
 
 function endNewYear() {
