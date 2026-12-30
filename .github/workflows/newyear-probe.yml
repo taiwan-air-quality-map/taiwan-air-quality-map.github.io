@@ -5,6 +5,9 @@ on:
     branches: [claude/newyear-smoke]
     paths: [.github/workflows/newyear-probe.yml, tools/probe/**]
 permissions: {}
+concurrency:
+  group: newyear-probe
+  cancel-in-progress: true
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -22,7 +25,7 @@ jobs:
         continue-on-error: true
         env:
           CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
-        run: mkdir -p out && node tools/probe/town.mjs
+        run: mkdir -p out && node tools/probe/town.mjs && node tools/probe/osm.mjs
       - name: WRF
         continue-on-error: true
         run: |
