@@ -46,8 +46,11 @@ export function currentAqi(r) {
 
 // 分批抓的精簡格式 { cols, rows, sites } → 和官方紀錄一樣的物件；sites 是 [起始時間, 站名|經度|緯度]
 export const expand = doc => doc.rows.map(r => Object.fromEntries(doc.cols.map((c, i) => [c === 't' ? 'datacreationdate' : c, r[i]])));
+const places = sites => sites.map(([t, s]) => [t, ...s.split('|').slice(1).map(Number)]).filter(s => s[1] > 0 && s[2] > 0);
+// 現在的位置，給網頁找「離你最近的測站」
+export const lastPlace = sites => { const [, lng, lat] = places(sites).at(-1); return { lat, lng }; };
 export function siteSince(sites) {
-    const at = sites.map(([t, s]) => [t, ...s.split('|').slice(1).map(Number)]).filter(s => s[1] > 0 && s[2] > 0), now = at.at(-1);
+    const at = places(sites), now = at.at(-1);
     if (!now) return null;
     const i = at.findLastIndex(s => Math.abs(s[1] - now[1]) > MOVED_DEG || Math.abs(s[2] - now[2]) > MOVED_DEG);
     return i < 0 ? null : at[i + 1][0].slice(0, 10);
@@ -151,15 +154,15 @@ if (isMain) {
         console.log(`${rows.length} 筆 → ${arg('--save')}`);
     } else if (arg('--input-dir')) {
         // 全國：資料夾裡每站一個 <站號>.json.gz (精簡格式)，輸出每站一檔加目錄
-        const dir = arg('--input-dir'), files = (await readdir(dir)).filter(f => /^\d+\.json\.gz$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)), ids = [];
+        const dir = arg('--input-dir'), files = (await readdir(dir)).filter(f => /^\d+\.json\.gz$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)), stations = [];
         for (const f of files) {
             const d = JSON.parse(gunzipSync(await readFile(path.join(dir, f))));
             const doc = build(expand(d), { from: arg('--from'), to: arg('--to'), id: d.id, name: d.sites.at(-1)[1].split('|')[0], since: siteSince(d.sites) });
             await save(path.join(arg('--out-dir'), `${d.id}.json`), `${JSON.stringify(doc)}\n`);
-            ids.push(d.id);
+            stations.push({ id: d.id, name: doc.name, ...lastPlace(d.sites) });
             console.log(d.id, doc.name, doc.site_since ?? '', Object.entries(doc.seasons).map(([k, s]) => `${k}:${s.n}/${s.years.length}年/差${Math.max(...s.lean) > 0 ? s.lean.flatMap((v, h) => (v === 1 ? h : [])).join('.') : '-'}/好${s.lean.flatMap((v, h) => (v === -1 ? h : [])).join('.') || '-'}`).join(' '));
         }
-        await save(path.join(arg('--out-dir'), 'index.json'), `${JSON.stringify({ schema_version: 1, station_ids: ids })}\n`);
+        await save(path.join(arg('--out-dir'), 'index.json'), `${JSON.stringify({ schema_version: 1, stations })}\n`);
     } else {
         const raw = JSON.parse(gunzipSync(await readFile(arg('--input'))));
         const doc = build(raw, { from: arg('--from'), to: arg('--to'), id: String(raw[0].siteid), name: raw.at(-1).sitename });

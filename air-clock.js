@@ -177,7 +177,8 @@ const AirClock = (() => {
     }
 
     let dialog = null;
-    function open(id, name) {
+    // 換上標題列與內容；已經開著就只換內容。near：標題列要不要放「離我最近」
+    function frame(name, near) {
         if (!dialog) {
             // 跨年倒數與煙火秀會蓋滿畫面，對話框疊在最上層會擋住它
             new MutationObserver(() => { if (document.getElementById('modal').classList.contains('new-year')) dialog.close(); }).observe(document.getElementById('modal'), { attributeFilter: ['class'] });
@@ -185,25 +186,116 @@ const AirClock = (() => {
             dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // 點外面關閉
             document.body.append(dialog);
         }
-        const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-top'), box = node('div', 'ac-box', '載入中…'), title = node('h2', '', `${name}空氣時鐘`);
+        const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-top'), box = node('div', 'ac-box', '載入中…'), title = node('h2');
         title.tabIndex = -1;
         title.autofocus = true;   // 開啟時焦點放標題，讀螢幕軟體先念名稱，也不會一打開就框住關閉鈕
         close.type = 'button';
         close.setAttribute('aria-label', '關閉空氣時鐘');
         close.onclick = () => dialog.close();
-        dialog.setAttribute('aria-label', title.textContent);
         bar.append(title, close);
+        if (near) { const b = node('button', 'ac-near-btn', '📍 離我最近'); b.type = 'button'; b.onclick = openNearest; close.before(b); }
         dialog.replaceChildren(bar, box);
-        dialog.showModal();
-        return load(id).then(doc => mount(box, doc), () => { box.textContent = '空氣時鐘暫時無法取得，請稍後再試'; });
+        rename(name);
+        if (dialog.open) title.focus(); else dialog.showModal();
+        dialog.scrollTop = 0;
+        return box;
+    }
+    function rename(name) { dialog.querySelector('h2').textContent = `${name}空氣時鐘`; dialog.setAttribute('aria-label', `${name}空氣時鐘`); }
+    const FAILED = '空氣時鐘暫時無法取得，請稍後再試';
+
+    function open(id, name) {
+        const box = frame(name, true);
+        return load(id).then(doc => mount(box, doc), () => { box.textContent = FAILED; });
     }
 
-    // 目錄 (有哪些站) 在第一次開彈窗時才下載；抓不到時 10 分鐘內不重試
-    const index = { ids: null, loading: null, nextAt: 0 };
+    // --- 離你最近的測站 ---
+    // 位置只在瀏覽器裡用來算距離，不送出、不儲存；也不動地圖。
+    const CHOICES = 3, FAR_KM = 10, NONE_KM = 50;   // 超過 FAR_KM 要提醒；超過 NONE_KM 就不拿那一站代表你的位置
+    const kmText = km => (km < 1 ? '不到 1 公里' : km < 100 ? `${km.toFixed(1)} 公里` : `${Math.round(km)} 公里`);
+    function nearest(lat, lng, list = index.list) {
+        const rad = Math.PI / 180, km = s => { const a = Math.sin((s.lat - lat) * rad / 2) ** 2 + Math.cos(lat * rad) * Math.cos(s.lat * rad) * Math.sin((s.lng - lng) * rad / 2) ** 2; return 12742 * Math.asin(Math.sqrt(a)); };
+        return list.map(s => ({ ...s, km: km(s) })).sort((x, y) => x.km - y.km);
+    }
+
+    // 和地圖的定位鈕用同一組設定 (scripts.js 的 LOCATE)：先省電，逾時或拿不到再用高精度試一次；被拒絕或一直沒回應就停
+    async function position(onRetry) {
+        if (!navigator.geolocation) throw { code: 2 };
+        for (const [i, { giveUpMs, ...options }] of LOCATE.attempts.entries()) {
+            try {
+                return await new Promise((ok, no) => {
+                    const timer = setTimeout(() => no({ code: 0 }), giveUpMs);
+                    navigator.geolocation.getCurrentPosition(p => { clearTimeout(timer); ok(p.coords); }, e => { clearTimeout(timer); no(e); }, options);
+                });
+            } catch (e) {
+                if (e.code === 0 || e.code === 1 || i === LOCATE.attempts.length - 1) throw e;
+                onRetry(Math.round(LOCATE.attempts[i + 1].timeout / 1000));
+            }
+        }
+    }
+
+    const LOCATE_FAILED = {
+        1: '沒有取得定位權限。請在手機設定允許瀏覽器取得位置，再按「再試一次」。',
+        0: '瀏覽器一直沒有回應。如果畫面上有詢問位置的視窗，請先按允許，再按「再試一次」。',
+        2: '找不到你的位置。請確認手機的定位功能已開啟，到窗邊或戶外再按「再試一次」。'
+    };
+    const OTHER_WAY = '也可以在地圖上點國家測站，再按「空氣時鐘」。';
+
+    async function openNearest() {
+        const box = frame('離你最近的', false), say = t => { const p = node('p', 'ac-status', t); p.setAttribute('role', 'status'); box.replaceChildren(p); };
+        const gone = () => !dialog.open || !box.isConnected;   // 等待時關掉或改看別站：晚到的位置不處理
+        const retry = t => { say(t); const b = node('button', 'ac-retry', '再試一次'); b.type = 'button'; b.onclick = openNearest; box.append(b); };
+        say('🛰️ 正在取得你的位置，如果跳出詢問視窗請按允許…');
+        const list = loadIndex();
+        let at;
+        try { at = await position(sec => { if (!gone()) say(`🛰️ 還在找你的位置，改用高精度再試一次，最多再等 ${sec} 秒…`); }); }
+        catch (e) { if (!gone()) retry(`${LOCATE_FAILED[e.code] ?? LOCATE_FAILED[2]}${OTHER_WAY}`); return; }
+        await list;
+        if (gone()) return;
+        if (!index.list) { retry(`${FAILED}。`); return; }
+        showNear(box, at.latitude, at.longitude, at.accuracy);
+    }
+
+    // 最近的測站直接打開，另外兩站可以切換：最近的那一站可能資料不足，或隔著山
+    function showNear(box, lat, lng, acc) {
+        const found = nearest(lat, lng), first = found[0], choices = found.slice(0, CHOICES).filter(s => s.km <= NONE_KM);
+        if (!choices.length) { rename('離你最近的'); box.replaceChildren(node('p', 'ac-status', `離你最近的測站是${first.name}（${kmText(first.km)}），太遠了，看不出你那裡的情況。${OTHER_WAY}`)); return; }
+        const near = node('div', 'ac-near'), row = node('div', 'ac-choices'), clock = node('div');
+        near.append(node('p', '', '📍 離你最近的測站'), row);
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', '離你最近的測站');
+        if (acc > LOCATE.coarseM) near.append(node('p', 'ac-caution', `※ 你的位置誤差約 ${kmText(acc / 1000)}，最近的不一定是${first.name}。`));
+        if (first.km > FAR_KM) near.append(node('p', 'ac-caution', `※ ${first.name}離你 ${kmText(first.km)}，那裡的情況可能和你這裡不同。`));
+        const choose = s => {
+            const season = clock.querySelector('[aria-pressed="true"]')?.dataset.season;   // 換站時留在同一季
+            for (const b of row.children) b.setAttribute('aria-pressed', String(b.dataset.id === s.id));
+            rename(s.name);
+            const mine = () => row.querySelector('[aria-pressed="true"]').dataset.id === s.id;   // 連按兩站時，先按的那站晚到不蓋掉
+            return load(s.id).then(doc => { if (mine()) mount(clock, doc, season ? { season } : {}); }, () => { if (mine()) clock.textContent = FAILED; });
+        };
+        for (const s of choices) { const b = node('button'); b.type = 'button'; b.dataset.id = s.id; b.append(node('b', '', s.name), node('span', '', kmText(s.km))); b.onclick = () => choose(s); row.append(b); }
+        box.replaceChildren(near, clock);
+        return choose(first);
+    }
+
+    // 地圖定位後的「你附近的空氣」彈窗：多一個按鈕，直接打開最近測站的時鐘 (scripts.js 的 buildNearbyPopup 呼叫)
+    function nearby(box, lat, lng) {
+        if (!index.list) { loadIndex().then(() => { if (index.list) window.userMarker?.getPopup()?.update(); }); return box; }
+        const s = nearest(lat, lng)[0];
+        if (s.km > NONE_KM) return box;
+        const b = node('button', 'ac-open', `🕐 ${s.name}空氣時鐘：幾點通常較好`);
+        b.type = 'button';
+        b.onclick = () => showNear(frame(s.name, false), lat, lng, window.userAccuracy?.getRadius());
+        box.append(b);
+        return box;
+    }
+    document.getElementById('clock-near')?.addEventListener('click', openNearest);
+
+    // 目錄 (有哪些站、在哪裡) 在第一次開彈窗時才下載；抓不到時 10 分鐘內不重試
+    const index = { ids: null, list: null, loading: null, nextAt: 0 };
     function loadIndex() {
         if (!index.loading && Date.now() >= index.nextAt) {
             index.nextAt = Date.now() + 10 * 60 * 1000;
-            index.loading = fetch(`${DATA_URL}/index.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(j => { index.ids = new Set(j.station_ids); }).catch(() => {}).finally(() => { index.loading = null; });
+            index.loading = fetch(`${DATA_URL}/index.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(j => { index.ids = new Set(j.stations.map(s => s.id)); index.list = j.stations; }).catch(() => {}).finally(() => { index.loading = null; });
         }
         return index.loading ?? Promise.resolve();
     }
@@ -229,5 +321,5 @@ const AirClock = (() => {
         tabs.append(b);
     }
 
-    return { ranges, verdict, mount, open, decorate, dock, NOTICE };
+    return { ranges, verdict, mount, open, openNearest, nearest, nearby, decorate, dock, NOTICE };
 })();

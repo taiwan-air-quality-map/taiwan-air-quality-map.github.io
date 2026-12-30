@@ -1,7 +1,7 @@
 // 空氣時鐘：統計工具 (不需要瀏覽器) 與畫面。由 run-tests.mjs 呼叫。
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { subIndex, currentAqi, normalize, leans, hourIntervals, build, expand, siteSince } from '../tools/build-air-clock.mjs';
+import { subIndex, currentAqi, normalize, leans, hourIntervals, build, expand, siteSince, lastPlace } from '../tools/build-air-clock.mjs';
 import { nationalApi } from './lib/routes.mjs';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -29,6 +29,7 @@ export function airClockToolChecks(check) {
     check('空氣時鐘工具：少於三年時不下結論', [1, 2].every(n => leans(share, years.slice(0, n), [40, 30, 20].slice(0, n), ci, 30).every(v => v === 0)));
     const moved = [['2023-12-01 00:00', '麻豆|120.2458|23.1786'], ['2025-05-01 10:00', '鹿谷|120.7525|23.7466'], ['2025-06-01 00:00', '鹿谷|120.7526|23.7467']];
     check('空氣時鐘工具：搬家後只用現在位置，座標小更正與 0 不算搬家', siteSince(moved) === '2025-05-01' && siteSince([['2023-12-01 00:00', 'A|120.29|22.67'], ['2024-01-01 00:00', 'A|0|0'], ['2024-01-02 00:00', 'A|120.291|22.671']]) === null);
+    check('空氣時鐘工具：位置取最後一筆有效座標', JSON.stringify([lastPlace(moved), lastPlace([...moved, ['2026-01-01 00:00', '鹿谷|0|0']])]) === JSON.stringify(Array(2).fill({ lat: 23.7467, lng: 120.7526 })));
     check('空氣時鐘工具：精簡格式還原成官方欄位', JSON.stringify(normalize(expand({ cols: ['t', 'aqi'], rows: [['2024-01-01 00:00', '50']] }))) === '[{"datacreationdate":"2024-01-01 00:00","aqi":"50","t":"2024-01-01 00:00"}]');
 
     // 三個冬天、每天 12、13 時都是 120，其他時間 60；6 月全部 60
@@ -44,7 +45,7 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
     const doc = JSON.parse(await readFile(path.join(ROOT, 'air-clock', '54.json'), 'utf8')), S = Object.values(doc.seasons);
     check('空氣時鐘資料檔：四季各 24 小時、三年、比例在 0–100、筆數相符、小於 5 KB', doc.schema_version === 1 && S.length === 4 && S.every(s => [s.share, s.count, s.lean, s.pm25].every(a => a.length === 24) && s.years.length === 3 && s.share.every(v => v >= 0 && v <= 100) && s.count.reduce((a, b) => a + b, 0) === s.n) && JSON.stringify(doc).length < 5000);
 
-    const dir = path.join(ROOT, 'air-clock'), ids = JSON.parse(await readFile(path.join(dir, 'index.json'), 'utf8')).station_ids, docs = await Promise.all(ids.map(async id => JSON.parse(await readFile(path.join(dir, `${id}.json`), 'utf8'))));
+    const dir = path.join(ROOT, 'air-clock'), ids = JSON.parse(await readFile(path.join(dir, 'index.json'), 'utf8')).stations.map(s => s.id), docs = await Promise.all(ids.map(async id => JSON.parse(await readFile(path.join(dir, `${id}.json`), 'utf8'))));
     const sound = docs.map((d, i) => [d.name, d.schema_version === 1 && d.station_id === `moenv:${ids[i]}` && Object.values(d.seasons).every(s => s.share.length === 24 && s.lean.length === 24 && s.count.reduce((a, b) => a + b, 0) === s.n && s.share.every(v => v === null || (v >= 0 && v <= 100)) && (s.years.length >= 3 || s.lean.every(v => v === 0)))]);
     check(`空氣時鐘資料檔：全國 ${ids.length} 站都讀得到、格式正確，少於三年的季節不標較差或較好`, ids.length >= 80 && (await readdir(dir)).length === ids.length + 1 && sound.every(x => x[1]), JSON.stringify(sound.filter(x => !x[1])));
 
@@ -96,8 +97,8 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
     check('空氣時鐘：表格、換季、關閉', i.rows === 24 && /^13 45% /.test(i.row13) && i.summer === '夏天的左營，整天都很少偏高0' && i.kept && i.o3 === '' && i.closed, JSON.stringify(i));
     // 全國每一站、每一季都畫一次：最窄的手機上標題每段一行、不超出、文字不重疊
     await page.setViewport(320, 568, true);
-    const all = await page.evaluate(`(async () => { const bad = [], levels = {}, lens = []; const { station_ids } = await (await fetch('air-clock/index.json')).json(); const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:288px;background:#fff;z-index:99999'; document.body.append(box);
-        for (const id of station_ids) { const doc = await (await fetch('air-clock/' + id + '.json')).json(); for (const season of ['spring', 'summer', 'autumn', 'winter']) { AirClock.mount(box, doc, { season }); const v = AirClock.verdict(doc, season); levels[v.level] = (levels[v.level] ?? 0) + 1; lens.push(v.head.length);
+    const all = await page.evaluate(`(async () => { const bad = [], levels = {}, lens = []; const { stations } = await (await fetch('air-clock/index.json')).json(); const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:288px;background:#fff;z-index:99999'; document.body.append(box);
+        for (const { id } of stations) { const doc = await (await fetch('air-clock/' + id + '.json')).json(); for (const season of ['spring', 'summer', 'autumn', 'winter']) { AirClock.mount(box, doc, { season }); const v = AirClock.verdict(doc, season); levels[v.level] = (levels[v.level] ?? 0) + 1; lens.push(v.head.length);
             const b = box.getBoundingClientRect(), over = [...box.querySelectorAll('.ac-head span, .ac-sub, .ac-legend, .ac-dial')].some(e => { const r = e.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; }), h = box.querySelector('.ac-head').getBoundingClientRect().height;
             if (over || h > 140 || /undefined|NaN|null|Infinity/.test(box.textContent)) bad.push([doc.name, season, over, Math.round(h), v.head]); } } box.remove(); return { bad, levels, longest: Math.max(...lens) }; })()`);
     check('空氣時鐘：全國每站每季都畫得出來，最窄的手機上不超出、標題不超過 5 行、沒有壞值', all.bad.length === 0, JSON.stringify(all));
@@ -105,10 +106,67 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
     check('空氣時鐘：較差的時段主要是臭氧時，說明是前 8 小時平均', xindian.includes('16–20 時') && xindian.includes('60% 主要是臭氧') && xindian.includes('前 8 小時平均'), xindian);
     const lugu = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/203.json')).json(), { season: 'winter' }); return box.textContent; })()`);
     check('空氣時鐘：搬過家、不足三年的站說明原因，不寫較差或較好', lugu.includes('資料還不夠下結論') && lugu.includes('測站搬過家') && lugu.includes('資料不足 3 年') && !/通常|差別不明顯/.test(lugu.split('怎麼看')[0]), lugu.slice(0, 200));
+    await nearChecks({ page, check, shot, ROOT });
     // 跨年畫面出現時自動關掉，不擋住倒數
     await page.evaluate(open);
     const ny = await page.evaluate(`(async () => { const d = document.querySelector('.ac-dialog'), before = d.open; previewNewYear(); await new Promise(r => setTimeout(r, 300)); const after = d.open; endNewYear(); return { before, after }; })()`);
     check('空氣時鐘：跨年倒數出現時自動關閉', ny.before && !ny.after, JSON.stringify(ny));
     noErrors(page, '空氣時鐘');
     await page.close();
+}
+
+// 定位後自動打開最近測站的時鐘。假的瀏覽器定位：plan 依序決定每次呼叫的結果，{ code } 失敗、[緯度, 經度, 誤差] 成功、'hang' 不回應
+async function nearChecks({ page, check, shot, ROOT }) {
+    const s = JSON.stringify;
+    await page.setViewport(375, 667, true);
+    await page.evaluate(`window.near = { calls: [], plan: [], pending: [] };
+        window.nearOk = (ok, [latitude, longitude, accuracy = 20]) => ok({ coords: { latitude, longitude, accuracy }, timestamp: Date.now() });
+        Object.defineProperty(navigator.geolocation, 'getCurrentPosition', { configurable: true, value: (ok, err, opt) => { const step = near.plan[near.calls.length]; near.calls.push(opt); if (step === 'hang') near.pending.push(ok); else setTimeout(() => (Array.isArray(step) ? nearOk(ok, step) : err({ code: step.code })), 30); } });
+        window.nearNap = ms => new Promise(r => setTimeout(r, ms));
+        window.nearState = () => { const d = document.querySelector('.ac-dialog'), t = q => [...d.querySelectorAll(q)].map(e => e.innerText.replace(/\s+/g, ' ')); return { open: d.open, title: d.querySelector('h2').textContent, choices: t('.ac-choices button'), on: t('.ac-choices [aria-pressed=true]').join(), caution: t('.ac-caution').join(), status: t('.ac-status').join(), retry: !!d.querySelector('.ac-retry'), dial: !!d.querySelector('.ac-dial'), head: t('.ac-head').join(), calls: near.calls.length }; };
+        window.nearGo = async (plan, ms = 400) => { document.querySelector('.ac-dialog[open]')?.close(); near.calls.length = near.pending.length = 0; near.plan = plan; document.getElementById('clock-near').click(); await nearNap(ms); return nearState(); }; true`);
+
+    const order = await page.evaluate(`(async () => { await nearGo([[22.67, 120.29]]); return [[22.67, 120.29], [25.04, 121.51], [23.75, 120.75], [24.43, 118.32]].map(p => AirClock.nearest(...p).slice(0, 2).map(x => [x.id, +x.km.toFixed(2), +(map.distance(p, [x.lat, x.lng]) / 1000).toFixed(2)])); })()`);
+    check('空氣時鐘定位：距離由近到遠，和地圖程式庫算的相差不到 0.5%', order.every(l => l[0][1] <= l[1][1] && l.every(([, a, b]) => Math.abs(a - b) <= 0.02 + b * 0.005)) && order[0][0][0] === '54', s(order));
+
+    const view = `[map.getCenter().lat, map.getCenter().lng, map.getZoom()].join()`, before = await page.evaluate(view);
+    const ok = await page.evaluate(`nearGo([[22.67, 120.29]])`);
+    check('空氣時鐘定位：按一下就打開最近測站的時鐘，列出三站與距離，地圖不動', ok.open && ok.title === '左營空氣時鐘' && ok.dial && ok.choices.length === 3 && ok.choices[0] === '左營 不到 1 公里' && ok.on === ok.choices[0] && ok.caution === '' && ok.calls === 1 && before === await page.evaluate(view), s(ok));
+    const fits = await page.evaluate(`(() => { const d = document.querySelector('.ac-dialog'); return { wide: d.scrollWidth <= d.clientWidth, dial: Math.round(d.querySelector('.ac-dial').getBoundingClientRect().bottom), cut: [...d.querySelectorAll('.ac-choices button')].some(b => b.scrollWidth > b.clientWidth + 1) }; })()`);
+    check('空氣時鐘定位：手機上不超出畫面、按鈕文字不被切掉', fits.wide && !fits.cut, s(fits));
+    if (shot) await writeFile(path.join(ROOT, '02_data', 'screenshot_airclock_near.png'), await page.screenshot());
+
+    const swap = await page.evaluate(`(async () => { const d = document.querySelector('.ac-dialog'); d.querySelector('[data-season=summer]').click(); d.querySelectorAll('.ac-choices button')[1].click(); await nearNap(300); return { ...nearState(), season: d.querySelector('.ac-seasons [aria-pressed=true]').dataset.season }; })()`);
+    check('空氣時鐘定位：可以切換到第二近的測站，季節不變', swap.on === swap.choices[1] && swap.title === `${swap.choices[1].split(' ')[0]}空氣時鐘` && swap.season === 'summer' && swap.head.includes(swap.choices[1].split(' ')[0]), s(swap));
+
+    const retry = await page.evaluate(`(async () => { const mid = await nearGo([{ code: 3 }, 'hang'], 150), opts = near.calls.map(o => [o.enableHighAccuracy, o.timeout, o.maximumAge]); nearOk(near.pending[0], [22.67, 120.29]); await nearNap(300); return { mid, opts, end: nearState() }; })()`);
+    check('空氣時鐘定位：第一次逾時後換高精度再試，設定和地圖定位相同', retry.mid.status.includes('改用高精度再試一次，最多再等 20 秒') && s(retry.opts) === s([[false, 10000, 300000], [true, 20000, 300000]]) && retry.end.title === '左營空氣時鐘' && retry.end.dial, s(retry));
+
+    const denied = await page.evaluate(`nearGo([{ code: 1 }, [22.67, 120.29]])`), lost = await page.evaluate(`nearGo([{ code: 2 }, { code: 3 }, [22.67, 120.29]])`);
+    check('空氣時鐘定位：被拒絕時不試第二次，用中文說明怎麼開，並給其他看法', denied.calls === 1 && denied.status.includes('沒有取得定位權限') && denied.status.includes('也可以在地圖上點國家測站') && denied.retry && !denied.dial, s(denied));
+    check('空氣時鐘定位：兩次都找不到就停，說明怎麼做', lost.calls === 2 && lost.status.includes('找不到你的位置') && lost.retry && !/[A-Za-z]/.test(lost.status), s(lost));
+    const again = await page.evaluate(`(async () => { near.calls.length = 0; near.plan = [[22.67, 120.29]]; document.querySelector('.ac-retry').click(); await nearNap(400); return nearState(); })()`);
+    check('空氣時鐘定位：按「再試一次」成功就打開', again.title === '左營空氣時鐘' && again.dial, s(again));
+
+    const hang = await page.evaluate(`(async () => { const keep = LOCATE.attempts.map(a => a.giveUpMs); LOCATE.attempts.forEach(a => { a.giveUpMs = 100; }); const stop = await nearGo(['hang', [22.67, 120.29]], 300); nearOk(near.pending[0], [22.67, 120.29]); await nearNap(200); const late = nearState(); LOCATE.attempts.forEach((a, i) => { a.giveUpMs = keep[i]; }); return { stop, late }; })()`);
+    check('空氣時鐘定位：瀏覽器一直沒回應就停止等待，晚到的位置不處理', hang.stop.calls === 1 && hang.stop.status.includes('請先按允許') && hang.late.status === hang.stop.status && !hang.late.dial, s(hang));
+    const closed = await page.evaluate(`(async () => { await nearGo(['hang'], 50); document.querySelector('.ac-close').click(); nearOk(near.pending[0], [22.67, 120.29]); await nearNap(250); return nearState(); })()`);
+    check('空氣時鐘定位：等待時關掉，晚到的位置不會再打開', !closed.open && !closed.dial, s(closed));
+
+    const coarse = await page.evaluate(`nearGo([[22.67, 120.29, 3200]])`), far = await page.evaluate(`nearGo([[23.47, 120.96]])`), abroad = await page.evaluate(`nearGo([[35.68, 139.76]])`), islands = await page.evaluate(`nearGo([[24.43, 118.32]])`);
+    check('空氣時鐘定位：位置粗略時提醒最近的不一定是這一站', coarse.caution.includes('誤差約 3.2 公里') && coarse.dial, s(coarse));
+    check('空氣時鐘定位：測站超過 10 公里時提醒情況可能不同（玉山）', /離你 \d+\.\d 公里，那裡的情況可能和你這裡不同/.test(far.caution) && far.dial, s(far));
+    check('空氣時鐘定位：離所有測站都超過 50 公里時不給時鐘', abroad.status.includes('太遠了') && !abroad.dial && abroad.choices.length === 0, s(abroad));
+    check('空氣時鐘定位：離島只列附近的站，不列台灣本島的站（金門）', islands.title === '金門空氣時鐘' && islands.choices.length === 1 && islands.dial, s(islands));
+
+    const swapIn = await page.evaluate(`(async () => { document.querySelector('.ac-dialog[open]')?.close(); await AirClock.open('1', '基隆'); near.calls.length = 0; near.plan = [[22.67, 120.29]]; const had = document.querySelector('.ac-near-btn').innerText; document.querySelector('.ac-near-btn').click(); await nearNap(400); return { had, ...nearState() }; })()`);
+    check('空氣時鐘定位：看別站時可以換成離我最近的', swapIn.had === '📍 離我最近' && swapIn.title === '左營空氣時鐘' && swapIn.dial, s(swapIn));
+
+    // 地圖的定位鈕：彈窗多一個按鈕，打開同一站，不再要一次位置
+    const popup = await page.evaluate(`(async () => { document.querySelector('.ac-dialog[open]')?.close(); near.calls.length = 0; near.plan = [[22.67, 120.29]]; document.getElementById('locate-btn').click(); await nearNap(900); const p = document.querySelector('.leaflet-popup-content'), b = p.querySelector('.ac-open'), text = b?.textContent, r = document.querySelector('.leaflet-popup').getBoundingClientRect(), m = map.getContainer().getBoundingClientRect(); b?.click(); await nearNap(300); return { text, inside: r.top >= m.top && r.bottom <= m.bottom, ...nearState() }; })()`);
+    check('空氣時鐘定位：地圖定位後的「你附近的空氣」也能直接打開最近的時鐘', popup.text === '🕐 左營空氣時鐘：幾點通常較好' && popup.inside && popup.title === '左營空氣時鐘' && popup.dial && popup.calls === 1, s(popup));
+    await page.setViewport(320, 568, true);
+    const slim = await page.evaluate(`(async () => { document.querySelector('.ac-dialog[open]')?.close(); await AirClock.open('88', '臺灣大道'); const d = document.querySelector('.ac-dialog'), bar = [...d.querySelectorAll('.ac-top > *')].map(e => e.getBoundingClientRect()); const r = { bar: bar.every((b, i) => b.right <= innerWidth && (!i || b.left >= bar[i - 1].right)) && bar[0].height < 30 }; d.close(); const p = document.getElementById('clock-near').getBoundingClientRect(); return { ...r, panel: p.width > 0 && p.right <= innerWidth && p.height < 50 }; })()`);
+    check('空氣時鐘定位：最窄的手機上標題列與面板按鈕不擠在一起', slim.bar && slim.panel, s(slim));
+    await page.evaluate(`document.querySelector('.ac-dialog[open]')?.close(); delete navigator.geolocation.getCurrentPosition; map.closePopup(); map.setView([22.67, 120.29], 11, { animate: false }); true`);
 }
