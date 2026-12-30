@@ -78,8 +78,8 @@ const AirClock = (() => {
         for (const v of [25, 50]) root.append(el('text', { x: 0, y: (r(v) + 3).toFixed(1), class: 'ac-scale' }, `${v}%`));
         for (const [h, a, b] of [[12, '中午 12'], [18, '傍晚', '18'], [0, '半夜 0'], [6, '早上', '6']]) {
             const [x, y] = at(h, h % 12 ? 156 : 153);
-            root.append(el('text', { x: x.toFixed(1), y: (y + (b ? -3 : 5)).toFixed(1), class: 'ac-big' }, a));
-            if (b) root.append(el('text', { x: x.toFixed(1), y: (y + 14).toFixed(1), class: 'ac-big' }, b));
+            root.append(el('text', { x: x.toFixed(1), y: (y + (b ? -4 : 6)).toFixed(1), class: 'ac-big' }, a));
+            if (b) root.append(el('text', { x: x.toFixed(1), y: (y + 16).toFixed(1), class: 'ac-big' }, b));
         }
         for (const h of [3, 9, 15, 21]) { const [x, y] = at(h, 148); root.append(el('text', { x: x.toFixed(1), y: (y + 4).toFixed(1), class: 'ac-small' }, h)); }
         const nowMark = el('path', { d: `M${xy(state.now, R1 + 1)}L${xy(state.now - 0.32, R1 + 11)}L${xy(state.now + 0.32, R1 + 11)}Z`, class: 'ac-now' });
@@ -181,7 +181,7 @@ const AirClock = (() => {
             dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // 點外面關閉
             document.body.append(dialog);
         }
-        const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-bar'), box = node('div', 'ac-box', '載入中…'), title = node('h2', '', `${name}空氣時鐘`);
+        const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-top'), box = node('div', 'ac-box', '載入中…'), title = node('h2', '', `${name}空氣時鐘`);
         title.tabIndex = -1;
         title.autofocus = true;   // 開啟時焦點放標題，讀螢幕軟體先念名稱，也不會一打開就框住關閉鈕
         close.type = 'button';
@@ -204,5 +204,14 @@ const AirClock = (() => {
         box.insertBefore(b, before);
     }
 
-    return { ranges, verdict, mount, open, decorate, NOTICE };
+    // 很窄的手機放不下多一行：有分頁的彈窗把按鈕收進分頁那一列（由 upwind.js 的 addTabs 呼叫）
+    function dock(box, tabs) {
+        const b = box.querySelector('.ac-open');
+        if (!b || innerWidth > 340) return;
+        b.textContent = '空氣時鐘';
+        tabs.classList.add('ac-docked');
+        tabs.append(b);
+    }
+
+    return { ranges, verdict, mount, open, decorate, dock, NOTICE };
 })();

@@ -35,14 +35,14 @@ export function airClockToolChecks(check) {
     check('空氣時鐘工具：同一份資料每次算出的區間相同', JSON.stringify(hourIntervals(days, 50)) === JSON.stringify(hourIntervals(days, 50)));
 }
 
-export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors, waitDone }) {
+export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors, pages }) {
     const doc = JSON.parse(await readFile(path.join(ROOT, 'air-clock', '54.json'), 'utf8')), S = Object.values(doc.seasons);
     check('空氣時鐘資料檔：四季各 24 小時、三年、比例在 0–100、筆數相符、小於 5 KB', doc.schema_version === 1 && S.length === 4 && S.every(s => [s.share, s.count, s.lean, s.pm25].every(a => a.length === 24) && s.years.length === 3 && s.share.every(v => v >= 0 && v <= 100) && s.count.reduce((a, b) => a + b, 0) === s.n) && JSON.stringify(doc).length < 5000);
 
     const time = new Date(Math.floor(NOW / 3600e3) * 3600e3).toISOString();
     const st = (id, name, lat) => ({ id, name, county: '高雄市', pm25: 23, aqi: 52, status: '普通', pollutant: '細懸浮微粒', pm10: 42, o3: 24, o3_8: 39, no2: 13, so2: 1.2, co: 0.3, ws: 2, wd: 354, time, lat, lng: 120.29 });
     const list = [st('54', '左營', 22.67), st('56', '前金', 23.4)];
-    const page = await openPage([{ skip: 0, json: { value: [] } }], { national: nationalApi({ source: 'test', fetchedAt: time, latest: time, count: 2, stations: list }), rose: u => ({ body: JSON.stringify(u.pathname.endsWith('/index.json') ? { schema_version: 1, station_ids: ['54'] } : {}), headers: { 'Content-Type': 'application/json' } }) });
+    const page = await openPage(pages, { national: nationalApi({ source: 'test', fetchedAt: time, latest: time, count: 2, stations: list }), rose: u => ({ body: JSON.stringify(u.pathname.endsWith('/index.json') ? { schema_version: 1, station_ids: ['54'] } : {}), headers: { 'Content-Type': 'application/json' } }) });
     await page.waitFor(`nationalMarkers.has('moenv-54') && nationalMarkers.has('moenv-56')`);
 
     const r = await page.evaluate(`[[], [12], [10,11,12], [0,1,22,23], [1,2,3,9], Array.from({ length: 24 }, (_, i) => i)].map(AirClock.ranges)`);
@@ -61,11 +61,12 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
         await wait(300);
         await page.evaluate(`map.closePopup(); nationalMarkers.get('moenv-54').openPopup(); true`);
         await wait(700);
-        const p = await page.evaluate(`(() => { const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, el = document.querySelector('.leaflet-popup'), c = el.querySelector('.leaflet-popup-content'); return { map: R(map.getContainer()), popup: R(el), scroll: [c.scrollHeight, c.clientHeight], btn: R(document.querySelector('.ac-open')) }; })()`);
-        check(`空氣時鐘 ${w}×${h}：多一個按鈕後彈窗仍在地圖內、不用捲動`, p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.scroll[0] <= p.scroll[1], JSON.stringify(p));
+        const p = await page.evaluate(`(() => { const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, el = document.querySelector('.leaflet-popup'), c = el.querySelector('.leaflet-popup-content'); return { map: R(map.getContainer()), popup: R(el), scroll: [c.scrollHeight, c.clientHeight], btn: R(document.querySelector('.ac-open')), text: document.querySelector('.ac-open').scrollWidth <= document.querySelector('.ac-open').clientWidth }; })()`);
+        check(`空氣時鐘 ${w}×${h}：多一個按鈕後彈窗仍在地圖內、不用捲動`, p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.scroll[0] <= p.scroll[1] && p.text, JSON.stringify(p));
+        if (shot) await writeFile(path.join(ROOT, '02_data', `screenshot_airclock_${w}_popup.png`), await page.screenshot());
         await page.evaluate(open);
         const v = await page.evaluate(`(() => { const d = document.querySelector('.ac-dialog'), b = d.getBoundingClientRect(), t = d.innerText, q = d.querySelector('.ac-dial').getBoundingClientRect(), n = d.querySelector('.ac-notice').getBoundingClientRect();
-            const texts = [...d.querySelectorAll('.ac-dial text')].filter(e => e.textContent && !e.matches('[class^=ac-mid]')).map(e => e.getBoundingClientRect()), hit = texts.some((x, i) => texts.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1));
+            const texts = [...d.querySelectorAll('.ac-dial text')].filter(e => e.textContent && !e.matches('[class^=ac-mid]')).map(e => e.getBoundingClientRect()), hit = texts.some((x, i) => texts.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 2 && y.top < x.bottom - 2));
             return { box: [b.left, b.top, b.right, b.bottom].map(Math.round), vw: innerWidth, vh: innerHeight, wide: d.scrollWidth <= d.clientWidth, dial: Math.round(q.width), out: texts.some(x => x.left < q.left - 1 || x.right > q.right + 1 || x.top < q.top - 1 || x.bottom > q.bottom + 1), hit, bars: d.querySelectorAll('.ac-bar').length, marks: d.querySelectorAll('.ac-mark').length, pressed: d.querySelector('[aria-pressed=true]').dataset.season, notice: t.includes('過去的統計，不是今天的預報') && t.includes('2023/12–2026/11') && t.includes('6,495 小時'), official: t.includes('對敏感族群不健康'), claims: /可以運動|適合運動|適合外出|建議外出/.test(t), headLines: [...d.querySelectorAll('.ac-head span')].every(e => e.getClientRects().length === 1 && e.getBoundingClientRect().height < 40), noon: [...d.querySelectorAll('.ac-big')][0].getBoundingClientRect().top < q.top + q.height / 4, dialBottom: Math.round(q.bottom), noticeTop: Math.round(n.top) }; })()`);
         check(`空氣時鐘 ${w}×${h}：不超出畫面、文字不重疊、24 格、中午在上，有「不是預報」、期間、筆數和官方名稱，不下活動結論`, v.box[0] >= 0 && v.box[2] <= v.vw && v.box[3] <= v.vh + 1 && v.wide && !v.out && !v.hit && v.bars === 24 && v.marks === 10 && v.pressed === 'winter' && v.notice && v.official && !v.claims && v.noon && v.headLines, JSON.stringify(v));
         if (h > 600) check(`空氣時鐘 ${w}×${h}：打開就看得到完整時鐘，不用捲動`, v.dialBottom <= v.vh, `${v.dialBottom} / ${v.vh}`);

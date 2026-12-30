@@ -90,9 +90,9 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js styles.css holidays.js solar-terms.js _site/
+          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css holidays.js solar-terms.js _site/
           touch _site/.nojekyll
-          cp -r air-clock air-clock.js air-clock.css _site/
+          cp -r air-clock _site/
 
       - uses: actions/configure-pages@v5
 

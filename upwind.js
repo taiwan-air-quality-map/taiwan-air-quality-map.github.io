@@ -345,6 +345,7 @@ const Upwind = (() => {
         });
         buttons.forEach(([b], i) => b.setAttribute('aria-pressed', String(i === 0)));
         tabs.append(...buttons.map(([b]) => b));
+        if (typeof AirClock === 'object') AirClock.dock(box, tabs);
         box.insertBefore(tabs, trendBox);
         box.insertBefore(roseBox, trendBox.nextSibling);
     }
