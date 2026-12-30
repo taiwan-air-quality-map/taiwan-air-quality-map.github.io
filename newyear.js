@@ -357,10 +357,14 @@ const NewYearShow = (() => {
         const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), wet = ctx.createConvolver(), wetGain = ctx.createGain();
         wet.buffer = buffer(2.4, 2, t => (r() * 2 - 1) * Math.exp(-t * 2.6));
         wetGain.gain.value = 0.55;
-        master.gain.value = 1.5;
+        master.gain.value = 1.2;
         limit.threshold.value = -16; limit.ratio.value = 12; limit.attack.value = 0.004; limit.release.value = 0.25;
         wet.connect(wetGain).connect(master);
-        master.connect(limit).connect(ctx.destination);
+        // 壓縮器來不及壓住爆開的瞬間：最後再用柔性曲線收在 0.9 以內，不破音
+        const soft = ctx.createWaveShaper(), curve = new Float32Array(2049);
+        for (let i = 0; i < curve.length; i++) curve[i] = 0.9 * Math.tanh((i / 1024 - 1) * 1.15);
+        soft.curve = curve;
+        master.connect(limit).connect(soft).connect(ctx.destination);
         return { ctx, noise, crackle, master, wet };
     }
 

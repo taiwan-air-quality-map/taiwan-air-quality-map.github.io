@@ -66,7 +66,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
             const rms = (x, y) => { let s = 0, n = 0; for (let i = Math.floor((x + 11) * rate); i < (y + 11) * rate; i++) { const v = b.getChannelData(0)[i]; s += v * v; n++; } return +Math.sqrt(s / n).toFixed(4); };
             for (let k = 0; k < 2; k++) for (const v of b.getChannelData(k)) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); }
             return { peak: +peak.toFixed(3), bad, before: rms(-11, -9.2), count: rms(-9, -1), sweep: rms(1, 19), finale: rms(21, 25) }; })()`);
-        check('煙火聲：整場算得出來、不破音，齊放最響', audio.bad === 0 && audio.peak > 0.05 && audio.peak <= 1 && audio.before === 0 && audio.count > 0 && audio.sweep > 0.002 && audio.finale > audio.sweep, JSON.stringify(audio));
+        check('煙火聲：整場算得出來、不破音，齊放最響', audio.bad === 0 && audio.peak > 0.05 && audio.peak < 0.98 && audio.before === 0 && audio.count > 0 && audio.sweep > 0.02 && audio.finale > audio.sweep, JSON.stringify(audio));
         noErrors(page, '煙火秀');
         await page.close();
     }
