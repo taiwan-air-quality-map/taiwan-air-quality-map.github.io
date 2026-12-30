@@ -14,7 +14,7 @@ const NewYearSound = (() => {
         let a = seed >>> 0;
         return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     }
-    const lowpass = f => 1 - Math.exp(-TAU * f / RATE);   // 一階低通的係數
+    const lowpass = (f, rate = RATE) => 1 - Math.exp(-TAU * f / rate);   // 一階低通的係數
 
     function normalize(x, peak = 0.95) {
         let m = 0;
@@ -118,10 +118,11 @@ const NewYearSound = (() => {
     ];
 
     // 殘響：戶外的開闊感，前段有幾道明顯反射
-    function reverb(channel) {
-        const r = rng(90 + channel), n = Math.floor(2.6 * RATE), out = new Float32Array(n);
+    // 殘響的取樣率一定要和播放的裝置相同 (手機多半是 48000)，瀏覽器不會幫忙轉
+    function reverb(channel, rate) {
+        const r = rng(90 + channel), n = Math.floor(2.6 * rate), out = new Float32Array(n);
         let l = 0;
-        for (let i = 0; i < n; i++) { const t = i / RATE; l += ((r() * 2 - 1) - l) * lowpass(5200 * Math.exp(-t * 1.3) + 500); out[i] = l * Math.exp(-t * 2.3) * Math.min(1, t / 0.02); }
+        for (let i = 0; i < n; i++) { const t = i / rate; l += ((r() * 2 - 1) - l) * lowpass(5200 * Math.exp(-t * 1.3) + 500, rate); out[i] = l * Math.exp(-t * 2.3) * Math.min(1, t / 0.02); }
         let e = 0;
         for (const v of out) e += v * v;
         const k = 1 / Math.sqrt(e);
@@ -196,7 +197,7 @@ const NewYearSound = (() => {
     // ---------- 播放 ----------
     // ctx 也可以是 OfflineAudioContext；sliced 時分段算，不卡住畫面
     function makeRig(ctx, sliced = false) {
-        const bank = {}, toBuffer = chans => { const b = ctx.createBuffer(chans.length, chans[0].length, RATE); chans.forEach((c, i) => b.copyToChannel(c, i)); return b; };
+        const bank = {}, toBuffer = (chans, rate = RATE) => { const b = ctx.createBuffer(chans.length, chans[0].length, rate); chans.forEach((c, i) => b.copyToChannel(c, i)); return b; };
         const master = ctx.createGain(), limit = ctx.createDynamicsCompressor(), soft = ctx.createWaveShaper(), wet = ctx.createConvolver(), curve = new Float32Array(2049);
         master.gain.value = MASTER;
         limit.threshold.value = -10; limit.ratio.value = 3; limit.knee.value = 10; limit.attack.value = 0.005; limit.release.value = 0.22;
@@ -204,7 +205,7 @@ const NewYearSound = (() => {
         for (let i = 0; i < curve.length; i++) curve[i] = 0.92 * Math.tanh((i / 1024 - 1) * 1.25);
         soft.curve = curve;
         wet.normalize = false;
-        wet.buffer = toBuffer([reverb(0), reverb(1)]);
+        wet.buffer = toBuffer([reverb(0, ctx.sampleRate), reverb(1, ctx.sampleRate)], ctx.sampleRate);
         wet.connect(master);
         master.connect(limit).connect(soft).connect(ctx.destination);
         const steps = RECIPES.map(([name, make]) => () => { bank[name] = toBuffer([make()]); });
