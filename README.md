@@ -1,4 +1,4 @@
-# TWIoT PM2.5 科技巡檢系統 (v3.18.1)
+# TWIoT PM2.5 科技巡檢系統 (v3.19.0)
 
 ## 📋 系統簡介
 
@@ -22,6 +22,8 @@
 
 在 **v3.18.0** 版本中，歷史風向圖重算過：18 站排除風向計方向轉掉的期間，搬過家的測站只用現在位置的資料，鹿谷恢復顯示。彈窗會寫出採用幾小時、排除哪些期間。
 
+在 **v3.19.0** 版本中，跨年倒數歸零後改放「台灣煙火秀」：每座國家測站一發，顏色是它當下的空品，結束時光點飛回地圖。
+
 ---
 
 ## 🚀 核心功能與升級亮點
@@ -34,7 +36,14 @@
 * **查無年份放假資料時**：顯示農曆與節氣，不顯示可能錯誤的節日。
 * **動態祝禱系統**：開場煙火視窗依當天日期自動顯示節日或節氣。
 * **倒數計時器**：自動倒數至下一個元旦，不需每年改程式。
-* **跨年倒數煙火**：已進入地圖時，元旦（台灣時間）前 10 秒切成全螢幕大倒數 10…1，00:00 放煙火並顯示「XXXX 新年快樂」，3 分鐘後自動回到地圖；按「回到地圖 ×」可提早關閉（當次不再開啟）。開場視窗還開著時不另外啟動。每年自動適用，不需改程式。
+* **跨年倒數與台灣煙火秀**（`newyear.js`，v3.19.0）：
+  * 元旦（台灣時間）前 10 秒切成全螢幕大倒數 10…1，同時引信從鵝鑾鼻沿海岸燒一圈，零點點火。開場視窗還開著也會直接換成倒數。
+  * 00:00 起約 20 秒，環境部國家測站由南到北各放一發：位置是測站，顏色與形狀依該站當下的空品等級，旁邊列出站名與 AQI；接著全台齊放，火星飛起排成年份。3 分鐘後自動回到地圖，光點飛回地圖上的測站圓點。
+  * 按「回到地圖 ×」可提早關閉（當次不再開啟）。00:00 後 3 分鐘內才進站的人，煙火秀從頭放。
+  * 測站資料抓不到時改放金色煙火；`newyear.js` 沒載入時退回原本的隨機煙火。系統設定「減少動態」時是靜態畫面。聲音預設關閉。
+  * **預演**：網址加 `#newyear`（https://taiwan-air-quality-map.github.io/#newyear ），或按 12/31、1/1 側欄卡片上的按鈕；畫面會標「預演」或「重看」。
+  * **接點**：頁面上有 `NewYearImpact.open()` 時，煙火放完一輪後和側欄卡片會多一個「看各地煙火的空品影響」按鈕；沒有就不顯示。
+  * 每年自動適用，不需改程式。海岸線取自 Natural Earth 1:10m（公有領域）。
 
 ### 2. 資料時效標示
 
@@ -218,7 +227,7 @@ node tests/record-api.mjs <資料夾>                          # 錄製真實 AP
 node tests/perf.mjs --root <網站資料夾> --api <錄製資料夾> --runs 3 --delay 500 --label after   # 效能量測
 ```
 
-**自動測試（CI）**：`.github/workflows/ci.yml` 在每次 push（`moenv-data`、`moenv-data-preview`、`rain-data`、`rain-data-preview`、`gh-pages` 除外）與 PR 時，於 GitHub 的 Windows 機器（內建 Edge）執行 `node tests/run-tests.mjs --save-screenshots`，雨量與國家測站版面截圖存成該次執行的附件 `rain-screenshots`（保留 14 天）。main 測試通過後，若 Pages 來源設為「GitHub Actions」（Settings → Pages → Source），才部署網站（只放 `index.html`、`scripts.js`、`rain.js`、`rose.js`、`upwind.js`、`styles.css`、`holidays.js`、`solar-terms.js`）；來源仍是「從 main 分支部署」時部署步驟自動略過，網站照舊由 main 直接發布。切換到 GitHub Actions 後：到 Actions 頁手動 Run workflow 一次讓網站改由 CI 部署；之後 main 測試失敗時網站不會更新；網站上只剩上述 8 個檔案，`02_data/`、`tests/` 等原本可由網址開啟的檔案會失效。查不到 Pages 來源時 workflow 會標紅，不會靜默略過。
+**自動測試（CI）**：`.github/workflows/ci.yml` 在每次 push（`moenv-data`、`moenv-data-preview`、`rain-data`、`rain-data-preview`、`gh-pages` 除外）與 PR 時，於 GitHub 的 Windows 機器（內建 Edge）執行 `node tests/run-tests.mjs --save-screenshots`，雨量與國家測站版面截圖存成該次執行的附件 `rain-screenshots`（保留 14 天）。main 測試通過後，若 Pages 來源設為「GitHub Actions」（Settings → Pages → Source），才部署網站（只放 `index.html`、`scripts.js`、`rain.js`、`rose.js`、`upwind.js`、`styles.css`、`newyear.js`、`holidays.js`、`solar-terms.js`）；來源仍是「從 main 分支部署」時部署步驟自動略過，網站照舊由 main 直接發布。切換到 GitHub Actions 後：到 Actions 頁手動 Run workflow 一次讓網站改由 CI 部署；之後 main 測試失敗時網站不會更新；網站上只剩上述 9 個檔案，`02_data/`、`tests/` 等原本可由網址開啟的檔案會失效。查不到 Pages 來源時 workflow 會標紅，不會靜默略過。
 
 ### 年度維護：國定假日（每年 6～7 月執行一次）
 
@@ -305,6 +314,9 @@ node tests/perf.mjs --root <網站資料夾> --api <錄製資料夾> --runs 3 --
   * 歷史風向分頁寫出採用時數與排除期間；要寫排除期間時，先收起目前的各項數值，彈窗才不會超出地圖。
 * **v3.18.1**（2026-12）:
   * 網站放在根網址（`<帳號>.github.io/`）時，改讀同一個 repo 的資料分支；原本會讀到預設 repo。畫面和功能不變。
+* **v3.19.0**（2026-12）:
+  * 跨年倒數歸零後改放台灣煙火秀（`newyear.js`），開場視窗還開著也會倒數；可用 `#newyear` 看預演。
+  * 12/31 與 1/1 側欄多一張跨年卡片：預告、預演、重看煙火。
 
 ---
 
