@@ -45,6 +45,7 @@ jobs:
             02_data/screenshot_national_3*.png
             02_data/screenshot_upwind_*.png
             02_data/screenshot_airclock_*.png
+            02_data/screenshot_newyear_show_*.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -90,7 +91,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css holidays.js solar-terms.js _site/
+          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css newyear.js styles.css holidays.js solar-terms.js _site/
           touch _site/.nojekyll
           cp -r air-clock _site/
 
