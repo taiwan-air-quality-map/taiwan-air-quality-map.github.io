@@ -1,0 +1,24 @@
+# 一次性：抓左營站 (siteid 54) 的環境部歷史 AQI，給「空氣時鐘」示範核對用。不合併到 main，不發布。
+name: 空氣時鐘資料核對
+on:
+  push:
+    branches: [claude/air-clock-data]
+permissions: {}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - env:
+          MOENV_API_KEY: ${{ secrets.MOENV_API_KEY }}
+        run: python3 fetch.py 54 2021-12-01 80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zuoying
+          path: out/
+          retention-days: 3
