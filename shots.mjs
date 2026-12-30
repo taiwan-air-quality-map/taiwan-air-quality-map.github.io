@@ -23,6 +23,7 @@ await p.evaluate(`document.querySelector('[data-season=winter]').click(); docume
 await wait(300); await shot('details');
 await p.evaluate(`document.querySelectorAll('.ac-dialog summary').forEach(s => s.click()); document.querySelector('.ac-dialog').scrollTop = 0; true`);
 await size(320, 568); await wait(300); await shot('winter-320');
+await p.evaluate(`document.querySelector('.ac-dialog').close(); map.closePopup(); map.invalidateSize({animate:false}); map.setView([22.6748, 120.2929], 12, { animate: false }); true`); await wait(800); await p.evaluate(`nationalMarkers.get('moenv-54').openPopup(); true`); await wait(1500); await shot('popup-320'); await p.evaluate(`document.querySelector('.ac-open').click(); true`); await wait(500);
 await size(1280, 800, false); await wait(800); await shot('winter-1280');
 console.log('errors', JSON.stringify(p.errors));
 await b.close(); await server.close(); process.exit(0);
