@@ -44,6 +44,7 @@ jobs:
             02_data/screenshot_national_1280.png
             02_data/screenshot_national_3*.png
             02_data/screenshot_upwind_*.png
+            02_data/screenshot_airclock_*.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -91,6 +92,7 @@ jobs:
           mkdir _site
           cp index.html scripts.js rain.js rose.js upwind.js styles.css holidays.js solar-terms.js _site/
           touch _site/.nojekyll
+          cp -r air-clock air-clock.js air-clock.css _site/
 
       - uses: actions/configure-pages@v5
 

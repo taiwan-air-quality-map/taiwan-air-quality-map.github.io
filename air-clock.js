@@ -1,0 +1,199 @@
+// --- 空氣時鐘 ---
+// 這一站在這個季節，一天裡哪幾個小時空氣通常較差。數字由 tools/build-air-clock.mjs 先算好 (air-clock/<站號>.json)，這裡只負責畫。
+// 是過去幾年的統計，不是預報；也不說「可以」或「不可以」做什麼。
+// 季節名稱與月份分法沿用 rose.js。
+const AirClock = (() => {
+    const STATIONS = new Set(['54']);   // 示範：只有左營
+    const DATA_URL = window.AIR_CLOCK_URL || 'air-clock';
+    const NOTICE = '過去的統計，不是今天的預報';
+    const ORDER = ['spring', 'summer', 'autumn', 'winter'];
+    // 只決定用詞，不是健康門檻：最高和最低的時段差不到 GAP 個百分點就說「差別不大」；每個時段都低於 RARE% 就說「很少偏高」
+    const GAP = 10, RARE = 5;
+    const O3_NOTE = 20;                 // 較差的時段有這麼多比例是臭氧平均造成的，就要說明
+
+    const sum = a => a.reduce((x, y) => x + y, 0);
+    const pick = (s, v) => s.lean.flatMap((x, h) => (x === v ? [h] : []));
+    const pct = x => (x === null ? '－' : x > 0 && x < 1 ? '不到 1%' : `${Math.round(x)}%`);
+    // 多個小時合併的比例，依筆數加權
+    const pooled = (s, hs) => sum(hs.map(h => s.share[h] * s.count[h])) / sum(hs.map(h => s.count[h]));
+
+    // [22,23,0,1] → 「22 時到隔天 1 時」；[1,2,3,9] → 「1–3 時、9 時」
+    function ranges(hs) {
+        const has = new Set(hs);
+        if (has.size === 24) return '整天';
+        return hs.filter(h => !has.has((h + 23) % 24)).map(a => {
+            let b = a;
+            while (has.has((b + 1) % 24)) b = (b + 1) % 24;
+            return a === b ? `${a} 時` : b < a ? `${a} 時到隔天 ${b} 時` : `${a}–${b} 時`;
+        }).join('、');
+    }
+
+    // 一季的白話結論
+    function verdict(doc, key) {
+        const s = doc.seasons[key], who = `${Rose.SEASONS[key]}天的${doc.name}`, worse = pick(s, 1), better = pick(s, -1);
+        const known = s.share.filter(x => x !== null), gap = Math.max(...known) - Math.min(...known), years = `過去 ${s.years.length} 年的${Rose.SEASONS[key]}天`;
+        const part = (hs, t) => (hs.length ? [`${ranges(hs)}${t}`] : []), stat = hs => `${ranges(hs)}有 ${pct(pooled(s, hs))}`;
+        if (Math.max(...known) < RARE) return { level: 'rare', head: `${who}，整天都很少偏高`, sub: `${years}，每個時段 AQI 超過 100 的時間最多只有 ${pct(Math.max(...known))}。`, words: ['較差', '較好'] };
+        if (!worse.length && !better.length) return { level: 'flat', head: `${who}，各時段差不多`, sub: `${years}，AQI 超過 100 的時間平均佔 ${pct(s.mean)}。`, words: ['較差', '較好'] };
+        const small = gap < GAP, words = small ? ['稍差', '稍好'] : ['較差', '較好'];
+        const facts = [worse, better].filter(hs => hs.length).map(stat).join('，');
+        return {
+            level: small ? 'small' : 'clear', words,
+            head: `${who}，${[...part(worse, `通常${words[0]}`), ...part(better, `通常${words[1]}`)].join('，')}`,
+            sub: `${small ? '各時段差別不大。' : ''}${years}，${facts} 的時間 AQI 超過 100。`
+        };
+    }
+
+    const el = (tag, attrs = {}, text) => {
+        const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        if (text !== undefined) e.textContent = text;
+        return e;
+    };
+    const node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+    // 24 小時一圈，中午在上、半夜在下，順時針：左邊是早上、右邊是傍晚，和太陽的位置相同
+    const R0 = 74, R1 = 134;
+    const at = (hour, r) => { const a = ((hour - 12) * 15 - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
+    const xy = (hour, r) => at(hour, r).map(v => v.toFixed(2)).join(' ');
+    const ring = (a, b, r0, r1) => { const big = b - a > 12 ? 1 : 0; return `M${xy(a, r0)}L${xy(a, r1)}A${r1} ${r1} 0 ${big} 1 ${xy(b, r1)}L${xy(b, r0)}A${r0} ${r0} 0 ${big} 0 ${xy(a, r0)}Z`; };
+    const KIND = { 1: 'worse', '-1': 'better', 0: 'even' };
+
+    function dial(doc, key, state) {
+        const s = doc.seasons[key], words = verdict(doc, key).words;
+        const top = Math.max(50, Math.ceil(Math.max(...ORDER.flatMap(k => doc.seasons[k].share.map(x => x ?? 0))) / 10) * 10);   // 四季同一把尺，才能互相比
+        const r = v => R0 + v / top * (R1 - R0);
+        const root = el('svg', { viewBox: '-178 -170 356 340', class: 'ac-dial', role: 'slider', tabindex: 0, 'aria-label': '選擇時間', 'aria-valuemin': 0, 'aria-valuemax': 23 });
+        root.append(el('path', { d: ring(6, 18, R0, R1), class: 'ac-day' }), el('path', { d: ring(18, 30, R0, R1), class: 'ac-night' }));
+        for (const v of [25, 50]) root.append(el('circle', { r: r(v), class: 'ac-grid' }));
+        for (let h = 0; h < 24; h++) {
+            const v = s.share[h], kind = KIND[s.lean[h]];
+            if (v !== null) root.append(el('path', { d: ring(h - 0.44, h + 0.44, R0, Math.max(R0 + 2, r(v))), class: `ac-bar ac-${kind}`, 'data-hour': h }));
+            if (s.lean[h] !== 0) {   // 不只靠顏色：較差朝上、較好朝下的三角形
+                const [x, y] = at(h, R0 - 8), k = s.lean[h];
+                root.append(el('path', { d: `M${(x - 4.5).toFixed(1)} ${(y + 3.5 * k).toFixed(1)}h9l-4.5 ${-7 * k}z`, class: `ac-mark ac-${kind}` }));
+            }
+        }
+        // 刻度數字畫在長條上面，加白邊才看得清楚
+        for (const v of [25, 50]) root.append(el('text', { x: 0, y: (r(v) + 3).toFixed(1), class: 'ac-scale' }, `${v}%`));
+        for (const [h, a, b] of [[12, '中午 12'], [18, '傍晚', '18'], [0, '半夜 0'], [6, '早上', '6']]) {
+            const [x, y] = at(h, h % 12 ? 156 : 153);
+            root.append(el('text', { x: x.toFixed(1), y: (y + (b ? -3 : 5)).toFixed(1), class: 'ac-big' }, a));
+            if (b) root.append(el('text', { x: x.toFixed(1), y: (y + 14).toFixed(1), class: 'ac-big' }, b));
+        }
+        for (const h of [3, 9, 15, 21]) { const [x, y] = at(h, 148); root.append(el('text', { x: x.toFixed(1), y: (y + 4).toFixed(1), class: 'ac-small' }, h)); }
+        const nowMark = el('path', { d: `M${xy(state.now, R1 + 1)}L${xy(state.now - 0.32, R1 + 11)}L${xy(state.now + 0.32, R1 + 11)}Z`, class: 'ac-now' });
+        nowMark.append(el('title', {}, '現在'));
+        const chosen = el('path', { class: 'ac-chosen' });
+        const mid = [['ac-mid-hour', -30], ['ac-mid-pct', 4], ['ac-mid-text', 22], ['ac-mid-kind', 42]].map(([cls, y]) => el('text', { x: 0, y, class: cls }));
+        root.append(nowMark, chosen, ...mid);
+
+        const show = h => {
+            const k = s.lean[h], label = k ? `${k > 0 ? '▲' : '▼'} 通常${words[k > 0 ? 0 : 1]}` : '差別不明顯';
+            chosen.setAttribute('d', ring(h - 0.5, h + 0.5, R0, R1));
+            [`${h === state.now ? '現在 ' : ''}${h} 時`, pct(s.share[h]), '的時間超過 100', label].forEach((t, i) => { mid[i].textContent = t; });
+            root.setAttribute('aria-valuenow', h);
+            root.setAttribute('aria-valuetext', `${h} 時，過去有 ${pct(s.share[h])} 的時間 AQI 超過 100，${label.replace(/^\S /, '')}`);
+        };
+        const choose = h => { state.hour = (h + 24) % 24; show(state.hour); };
+        const point = e => {
+            const b = root.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+            if (Math.hypot(x, y) < b.width * 0.1) return;   // 太靠近圓心時分不出是幾點
+            choose(Math.round(Math.atan2(x, -y) * 12 / Math.PI + 12) % 24);
+        };
+        root.addEventListener('click', point);   // 用 click：手機上從時鐘往下捲時不會誤選
+        root.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e.buttons) point(e); });
+        root.addEventListener('keydown', e => {
+            const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+            if (step) { e.preventDefault(); choose(state.hour + step); }
+        });
+        show(state.hour);
+        return root;
+    }
+
+    const yearName = (y, key) => (key === 'winter' ? `${y - 1}–${String(y).slice(2)}` : String(y));
+    function table(doc, key) {
+        const s = doc.seasons[key], t = node('table', 'ac-table'), row = (cells, tag) => { const tr = node('tr'); cells.forEach((c, i) => { const e = node(i ? tag : 'th', '', c); tr.append(e); }); return tr; };
+        const head = node('thead'), body = node('tbody');
+        head.append(row(['時', '合計', ...s.years.map(y => yearName(y.year, key)), ''], 'th'));
+        for (let h = 0; h < 24; h++) body.append(row([h, pct(s.share[h]), ...s.years.map(y => pct(y.share[h])), { 1: '▲', '-1': '▼', 0: '' }[s.lean[h]]], 'td'));
+        t.append(node('caption', '', 'AQI 超過 100 的時間比例'), head, body);
+        return t;
+    }
+
+    function notes(doc, key) {
+        const s = doc.seasons[key], hi = s.pm25.indexOf(Math.max(...s.pm25)), lo = s.pm25.indexOf(Math.min(...s.pm25)), ul = node('ul');
+        for (const t of [
+            '「13 時」是環境部 13 時發布的 AQI。其中 PM2.5 用前 4 小時和前 12 小時的平均，臭氧用前 8 小時的平均，所以它說的是前幾個小時的空氣，會比當下慢。',
+            `每小時實測的 PM2.5，${Rose.SEASONS[key]}天平均在 ${hi} 時最高（${Math.round(s.pm25[hi])} μg/m³）、${lo} 時最低（${Math.round(s.pm25[lo])} μg/m³）。`,
+            `▲▼ 要 ${s.years.length} 年都在同一邊，而且差距不像是碰巧，才會標；其他時段寫「差別不明顯」。`,
+            '環境部的 AQI 分界從 2025 年起變嚴，更早的資料已換算成現在的分界。',
+            `來源：${doc.source}，${s.n.toLocaleString('en-US')} 小時、${s.days} 天。`
+        ]) ul.append(node('li', '', t));
+        return ul;
+    }
+
+    // 畫進任何容器：網站的對話框和預覽頁共用
+    function mount(box, doc, { now = Date.now(), season = Rose.seasonOf(now) } = {}) {
+        const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', hourCycle: 'h23' }).format(now));
+        const state = { now: hour, hour, key: season };
+        const tabs = node('div', 'ac-seasons'), body = node('div', 'ac-body');
+        tabs.setAttribute('role', 'group');
+        tabs.setAttribute('aria-label', '季節');
+        const open = new Set();   // 換季時，展開的說明維持展開
+        const fold = (title, content) => { const d = node('details'); d.open = open.has(title); d.addEventListener('toggle', () => (d.open ? open.add(title) : open.delete(title))); d.append(node('summary', '', title), content); return d; };
+        const render = () => {
+            const s = doc.seasons[state.key], v = verdict(doc, state.key), ym = d => d.slice(0, 7).replace('-', '/');
+            for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.season === state.key));
+            const legend = node('div', 'ac-legend');
+            for (const [kind, t] of [['worse', `▲ 通常${v.words[0]}`], ['better', `▼ 通常${v.words[1]}`], ['even', '差別不明顯']]) { const i = node('span', `ac-key ac-${kind}`, t); legend.append(i); }
+            const notice = node('p', 'ac-notice');
+            notice.append(node('strong', '', NOTICE), node('span', '', `資料 ${ym(doc.period_start)}–${ym(doc.period_end)}，這一季共 ${s.n.toLocaleString('en-US')} 小時`));
+            body.replaceChildren(
+                node('h3', 'ac-head', v.head), node('p', 'ac-sub', v.sub),
+                ...(s.o3_share >= O3_NOTE ? [node('p', 'ac-sub ac-o3', `${ranges(pick(s, 1))}偏高時，有 ${s.o3_share}% 主要是臭氧。它用前 8 小時平均，留著下午的高值，不代表當下的臭氧還很高。`)] : []),
+                dial(doc, state.key, state), legend, node('p', 'ac-tip', '長條越長，過去越常偏高。點一下可看每個小時。'), notice,
+                node('p', 'ac-def', 'AQI 超過 100 是環境部的「對敏感族群不健康」以上。「好」與「差」是和同一季的其他時段比，不代表空氣一定好，出門前請看即時 AQI。'),
+                fold('怎麼看、怎麼算', notes(doc, state.key)), fold('每小時的數字', table(doc, state.key)));
+        };
+        for (const k of ORDER) { const b = node('button', '', `${Rose.SEASONS[k]}天`); b.type = 'button'; b.dataset.season = k; b.onclick = () => { state.key = k; render(); }; tabs.append(b); }
+        box.replaceChildren(tabs, body);
+        render();
+    }
+
+    const files = new Map();
+    function load(id) {
+        if (!files.has(id)) files.set(id, fetch(`${DATA_URL}/${id}.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(d => { if (d?.schema_version !== 1) throw new Error('空氣時鐘資料格式不符'); return d; }).catch(e => { files.delete(id); throw e; }));
+        return files.get(id);
+    }
+
+    let dialog = null;
+    function open(id, name) {
+        if (!dialog) {
+            dialog = node('dialog', 'ac-dialog');
+            dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // 點外面關閉
+            document.body.append(dialog);
+        }
+        const close = node('button', 'ac-close', '×'), bar = node('div', 'ac-bar'), box = node('div', 'ac-box', '載入中…'), title = node('h2', '', `${name}空氣時鐘`);
+        close.type = 'button';
+        close.setAttribute('aria-label', '關閉空氣時鐘');
+        close.onclick = () => dialog.close();
+        dialog.setAttribute('aria-label', title.textContent);
+        bar.append(title, close);
+        dialog.replaceChildren(bar, box);
+        dialog.showModal();
+        return load(id).then(doc => mount(box, doc), () => { box.textContent = '空氣時鐘暫時無法取得，請稍後再試'; });
+    }
+
+    // 由 upwind.js 的 decorate 呼叫：有資料的測站，彈窗多一個按鈕
+    function decorate(box, before, rec) {
+        const id = rec.id.replace(/^moenv-/, '');
+        if (!STATIONS.has(id)) return;
+        const b = node('button', 'ac-open', '🕐 空氣時鐘：幾點通常較好');
+        b.type = 'button';
+        b.onclick = () => open(id, rec.name);
+        box.insertBefore(b, before);
+    }
+
+    return { ranges, verdict, mount, open, decorate, NOTICE };
+})();
