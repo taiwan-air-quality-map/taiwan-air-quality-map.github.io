@@ -101,6 +101,8 @@ export async function airClockPageChecks({ ROOT, NOW, openPage, check, noErrors,
             const b = box.getBoundingClientRect(), over = [...box.querySelectorAll('.ac-head span, .ac-sub, .ac-legend, .ac-dial')].some(e => { const r = e.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; }), h = box.querySelector('.ac-head').getBoundingClientRect().height;
             if (over || h > 140 || /undefined|NaN|null|Infinity/.test(box.textContent)) bad.push([doc.name, season, over, Math.round(h), v.head]); } } box.remove(); return { bad, levels, longest: Math.max(...lens) }; })()`);
     check('空氣時鐘：全國每站每季都畫得出來，最窄的手機上不超出、標題不超過 5 行、沒有壞值', all.bad.length === 0, JSON.stringify(all));
+    const lugu = await page.evaluate(`(async () => { const box = document.createElement('div'); AirClock.mount(box, await (await fetch('air-clock/203.json')).json(), { season: 'winter' }); return box.textContent; })()`);
+    check('空氣時鐘：搬過家、不足三年的站說明原因，不寫較差或較好', lugu.includes('資料還不夠下結論') && lugu.includes('測站搬過家') && lugu.includes('不足 3 年') && !/通常|差別不明顯/.test(lugu.split('怎麼看')[0]), lugu.slice(0, 200));
     // 跨年畫面出現時自動關掉，不擋住倒數
     await page.evaluate(open);
     const ny = await page.evaluate(`(async () => { const d = document.querySelector('.ac-dialog'), before = d.open; previewNewYear(); await new Promise(r => setTimeout(r, 300)); const after = d.open; endNewYear(); return { before, after }; })()`);
