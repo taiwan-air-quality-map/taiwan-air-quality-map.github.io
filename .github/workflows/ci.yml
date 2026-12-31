@@ -92,7 +92,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css newyear.js holidays.js solar-terms.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
+          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css newyear.js newyear-sound.js holidays.js solar-terms.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
           touch _site/.nojekyll
           cp -r air-clock _site/
 
