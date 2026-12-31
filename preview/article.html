@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><link rel="stylesheet" href="air-clock.css">
+<style>
+body { margin: 0; background: #fff; color: #1f2933; font-family: "Microsoft JhengHei", sans-serif; }
+#cover { position: relative; width: 1200px; height: 630px; background: #eef4fb; overflow: hidden; }
+#cover .txt { position: absolute; left: 64px; top: 118px; width: 560px; }
+#cover .sm { font-size: 28px; color: #174ea6; font-weight: bold; }
+#cover h1 { margin: 22px 0 26px; font-size: 66px; line-height: 1.28; }
+#cover p { margin: 0; font-size: 27px; line-height: 1.6; }
+#cover .dialbox { position: absolute; right: 26px; top: 28px; width: 574px; height: 574px; background: #fff; border-radius: 32px; }
+#cover .ac-dial { max-width: none; width: 574px; margin: 12px 0 0; }
+#cover .ac-dial ~ *, #cover .ac-seasons, #cover .ac-head, #cover .ac-sub { display: none; }
+#four { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 880px; padding: 20px; background: #dfe5ec; box-sizing: border-box; }
+#four > div { padding: 14px 18px 16px; background: #fff; border-radius: 12px; }
+#four .ac-seasons, #four .ac-tip, #four .ac-notice, #four .ac-def, #four details { display: none; }
+</style></head><body>
+<div id="cover"><div class="txt"><div class="sm">台灣空品地圖 改版</div><h1>幾點出門，<br>空氣通常比較好？</h1><p>84 個測站的「空氣時鐘」<br>按一下定位，看離你最近的那一站</p></div><div class="dialbox"></div></div>
+<div id="four"></div>
+<script>const LOCATE = { attempts: [], coarseM: 1000 };</script>
+<script src="rose.js"></script><script src="air-clock.js"></script><script src="data.js"></script>
+<script>
+const now = Date.parse('2027-01-01T12:00:00+08:00');
+AirClock.mount(document.querySelector('.dialbox'), DOCS[54], { now, season: 'winter' });
+for (const [name, season] of [['左營', 'winter'], ['忠明', 'winter'], ['花蓮', 'winter'], ['新店', 'spring']]) { const d = document.createElement('div'); document.getElementById('four').append(d); AirClock.mount(d, Object.values(DOCS).find(x => x.name === name), { now, season }); }
+</script></body></html>

@@ -1,19 +1,33 @@
-// 私人預覽頁：四個模擬地點都按一次，確認打得開
+// 方格子改版文章的配圖
 import { mkdir, writeFile } from 'node:fs/promises';
 import { startServer } from './site/tests/lib/server.mjs';
 import { launchBrowser } from './site/tests/lib/cdp.mjs';
 await mkdir('shots', { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const server = await startServer('preview'), b = await launchBrowser(), p = await b.newPage();
-await p.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+const b = await launchBrowser(), pv = await startServer('preview'), a = await b.newPage();
+const size = (p, width, height, mobile, deviceScaleFactor) => p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile });
+await size(a, 1200, 630, false, 1);
+await a.goto(`${pv.url}${pv.url.endsWith('/') ? '' : '/'}article.html`); await wait(800);
+await writeFile('shots/v-cover.png', await a.screenshot());
+await a.evaluate(`document.getElementById('cover').remove(); true`);
+const h = await a.evaluate(`Math.ceil(document.getElementById('four').getBoundingClientRect().height)`);
+await size(a, 880, h, false, 1.5); await wait(400);
+await writeFile('shots/v-four.png', await a.screenshot());
+console.log('four', h, JSON.stringify(a.errors));
+const server = await startServer('site'), p = await b.newPage();
+await size(p, 390, 844, true, 2);
 await p.goto(server.url);
-await wait(500);
-await writeFile('shots/preview-page.png', await p.screenshot());
-for (let i = 0; i < 4; i++) {
-    await p.evaluate(`document.querySelector('.ac-dialog[open]')?.close(); document.querySelectorAll('.try button')[${i}].click(); true`);
-    await wait(900);
-    console.log('RESULT', JSON.stringify(await p.evaluate(`({ t: document.querySelector('.ac-dialog h2').textContent, c: [...document.querySelectorAll('.ac-choices button')].map(b => b.innerText.replace(/\\s+/g, ' ')), k: document.querySelector('.ac-caution')?.textContent, d: !!document.querySelector('.ac-dialog .ac-dial') })`)));
-    if (i === 0) await writeFile('shots/preview-near.png', await p.screenshot());
-}
-console.log('RESULT errors', JSON.stringify(p.errors));
-await b.close(); await server.close(); process.exit(0);
+await p.evaluate(`document.getElementById('auto-play-check').checked = false; closeStartModal(); true`);
+await p.waitFor(`nationalMarkers.has('moenv-54')`, { timeout: 30000 });
+await p.evaluate(`document.getElementById('clock-near').scrollIntoView({ block: 'center' }); true`);
+await wait(500); await writeFile('shots/v-panel.png', await p.screenshot());
+await p.conn.send('Browser.grantPermissions', { permissions: ['geolocation'] });
+await p.send('Emulation.setGeolocationOverride', { latitude: 22.6565, longitude: 120.2866, accuracy: 30 });
+await p.evaluate(`document.getElementById('clock-near').click(); true`);
+await p.waitFor(`!!document.querySelector('.ac-dialog .ac-dial')`, { timeout: 15000 });
+await wait(400); await writeFile('shots/v-near.png', await p.screenshot());
+await p.evaluate(`document.querySelector('.ac-dialog').close(); window.scrollTo(0, 0); { const m = nationalMarkers.get('moenv-54'); map.setView(m.getLatLng(), 12, { animate: false }); m.openPopup(); } true`);
+await p.waitFor(`!!document.querySelector('.ac-open')`); await wait(2500);
+await writeFile('shots/v-popup.png', await p.screenshot());
+console.log('errors', JSON.stringify(p.errors));
+await b.close(); await server.close(); await pv.close(); process.exit(0);
