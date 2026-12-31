@@ -9,7 +9,7 @@ const size = (p, width, height, mobile, deviceScaleFactor) => p.send('Emulation.
 await size(a, 1200, 630, false, 1);
 await a.goto(`${pv.url}${pv.url.endsWith('/') ? '' : '/'}article.html`); await wait(800);
 await writeFile('shots/v-cover.png', await a.screenshot());
-await a.evaluate(`document.getElementById('cover').remove(); true`);
+await a.evaluate(`document.documentElement.className = ''; document.getElementById('cover').remove(); true`);
 const h = await a.evaluate(`Math.ceil(document.getElementById('four').getBoundingClientRect().height)`);
 await size(a, 880, h, false, 1.5); await wait(400);
 await writeFile('shots/v-four.png', await a.screenshot());
