@@ -1,0 +1,7 @@
+aqi_min,aqi_max,name,general,students,sensitive_1,sensitive_2,source,checked
+0,50,良好,正常戶外活動。,,正常戶外活動,,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30
+51,100,普通,正常戶外活動。,,極特殊敏感族群建議注意可能產生的咳嗽或呼吸急促症狀，但仍可正常戶外活動。,,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30
+101,150,對敏感族群不健康,一般民眾如果有不適，如眼痛，咳嗽或喉嚨痛等，應該考慮減少戶外活動。,學生仍可進行戶外活動，但建議減少長時間劇烈運動。,有心臟、呼吸道及心血管疾病患者、孩童及老年人，建議減少體力消耗活動及戶外活動，必要外出應配戴口罩。,具有氣喘的人可能需增加使用吸入劑的頻率。,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30
+151,200,對所有族群不健康,一般民眾如果有不適，如眼痛，咳嗽或喉嚨痛等，應減少體力消耗，特別是減少戶外活動。,學生應避免長時間劇烈運動，進行其他戶外活動時應增加休息時間。,有心臟、呼吸道及心血管疾病患者、孩童及老年人，建議留在室內並減少體力消耗活動，必要外出應配戴口罩。,具有氣喘的人可能需增加使用吸入劑的頻率。,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30
+201,300,非常不健康,一般民眾應減少戶外活動。,學生應立即停止戶外活動，並將課程調整於室內進行。,有心臟、呼吸道及心血管疾病患者、孩童及老年人應留在室內並減少體力消耗活動，必要外出應配戴口罩。,具有氣喘的人應增加使用吸入劑的頻率。,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30
+301,500,危害,一般民眾應避免戶外活動，室內應緊閉門窗，必要外出應配戴口罩等防護用具。,學生應立即停止戶外活動，並將課程調整於室內進行。,有心臟、呼吸道及心血管疾病患者、孩童及老年人應留在室內並避免體力消耗活動，必要外出應配戴口罩。,具有氣喘的人應增加使用吸入劑的頻率。,https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx,2026-12-30

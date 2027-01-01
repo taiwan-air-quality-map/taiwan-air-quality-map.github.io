@@ -13,6 +13,9 @@ let selectedQuality = '所有';
 let playTimer = null;
 const qualityLevels = ['良好', '普通', '不良', '危害', '異常'];
 let currentPlayIdx = -1;
+let playPrevQuality = null;  // 輪播開始前的濃度篩選；停止時還原。null 表示輪播還沒動過篩選
+// 小點 (微型感測器) 對外只寫濃度範圍，不寫「良好」等健康等級；左邊是程式內部用的等級名稱
+const SENSOR_LABEL = { '良好': '12.4 以下', '普通': '12.5–30.4', '不良': '30.5–50.4', '危害': '50.5 以上', '異常': '異常／過期' };
 
 // 觀測時間超過此門檻視為過期，歸入「異常」(毫秒，預設 2 小時)
 const STALE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
@@ -456,10 +459,7 @@ async function loadNational() {
 }
 
 function buildNationalPopup(rec) {
-    const lines = [`縣市: ${rec.city}`, `AQI: ${rec.aqi ?? '無資料'}${rec.status ? `（${rec.status}）` : ''}`,
-                   ...(rec.pollutant ? [`主要污染物: ${rec.pollutant}`] : []),
-                   `等級: ${rec.level}（依 ${rec.levelBasis}）`];
-    const box = popupBox(`${rec.name}（環境部國家測站）`, lines);
+    const box = popupBox(`${rec.name}（環境部國家測站）`, []);
     const add = (cls, text = '') => {
         const div = document.createElement('div');
         div.className = cls;
@@ -467,6 +467,18 @@ function buildNationalPopup(rec) {
         box.appendChild(div);
         return div;
     };
+    // 第一行先回答「現在適不適合活動」：環境部原文，不縮寫
+    const official = rec.level === '異常' ? null : aqiOfficial(rec.aqi);
+    const advice = add('nat-advice', official ? `活動建議（環境部）：${official.general}` : NO_ADVICE);
+    if (official && typeof Guide === 'object') advice.append(' ', Guide.link('敏感族群與學生'));
+    const facts = add('nat-facts');
+    const name = aqiOfficial(rec.aqi)?.name ?? rec.status;
+    for (const text of [`AQI: ${rec.aqi ?? '無資料'}${name ? `（${name}）` : ''}${rec.level !== '異常' && !official ? '，顏色依 PM2.5' : ''}`,
+                        ...(rec.pollutant ? [`主要污染物: ${rec.pollutant}`] : []), `縣市: ${rec.city}`, `發布: ${formatTW(rec.time)}`]) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        facts.appendChild(span);
+    }
     const grid = add('nat-obs');
     for (const [key, label, unit] of POLLUTANTS) {
         if (rec[key] === undefined) continue;
@@ -475,7 +487,6 @@ function buildNationalPopup(rec) {
         grid.appendChild(span);
     }
     if (rec.ws !== undefined || rec.wd !== undefined) add('nat-line', `風: ${windText(rec.ws ?? null, rec.wd ?? null)}`);
-    add('nat-line', `發布: ${formatTW(rec.time)}`);
     const trendBox = add('nat-trend');
     renderTrend(trendBox, rec);
     // 內容先開出來，趨勢抓到後再補上；高度已預留，彈窗不會跳動
@@ -846,18 +857,18 @@ function nearbySummary(lat, lng) {
 function buildNearbyPopup(lat, lng) {
     const s = nearbySummary(lat, lng);
     const lines = [s.count > 0
-        ? `${NEARBY_RADIUS_M / 1000} 公里內微型感測器 ${s.count} 站，PM2.5 中位數 ${s.median}（${s.level}）`
+        ? `${NEARBY_RADIUS_M / 1000} 公里內微型感測器 ${s.count} 站，PM2.5 中位數 ${s.median} μg/m³`
         : `${NEARBY_RADIUS_M / 1000} 公里內沒有即時的微型感測器`];
     if (s.nat) {
         const r = s.nat.rec;
-        lines.push(`最近國家測站：${r.name}（${formatKm(s.nat.dist)}）AQI ${r.aqi ?? '無資料'}，${r.level}`);
+        lines.push(`最近國家測站：${r.name}（${formatKm(s.nat.dist)}）AQI ${r.aqi ?? '無資料'}${aqiOfficial(r.aqi) ? `，${aqiOfficial(r.aqi).name}` : ''}`);
         if (r.pollutant) lines.push(`主要污染物：${r.pollutant}`);
     }
     return AirClock.nearby(popupBox('📍 你附近的空氣', lines), lat, lng);
 }
 
 function buildPopup(rec) {
-    const lines = [`數值: ${displayValue(rec)}`, `等級: ${rec.level}`, `觀測: ${formatTW(rec.time)}`];
+    const lines = [`PM2.5: ${displayValue(rec)}${rec.val === null ? '' : ' μg/m³'}${rec.level === '異常' ? '（異常或過期，非即時）' : ''}`, `觀測: ${formatTW(rec.time)}`];
     const area = countyArea(rec.city);
     if (area && !inCountyArea(area, rec.lat, rec.lng)) lines.push(`※ 資料源標示為${rec.city}，但座標不在${rec.city}，位置或縣市可能有誤`);
     const near = nearestNational(rec.lat, rec.lng, true);
@@ -984,7 +995,7 @@ function updateChart() {
     myChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: Object.keys(counts),
+            labels: Object.keys(counts).map(l => SENSOR_LABEL[l]),
             datasets: [{
                 data: Object.values(counts),
                 backgroundColor: ['#28a745', '#ffc107', '#fd7e14', '#dc3545', '#6c757d'],
@@ -1001,11 +1012,12 @@ function updateChart() {
                 if (elements.length > 0) {
                     const idx = elements[0].index;
                     selectedQuality = Object.keys(counts)[idx];
-                    addLog(`📊 篩選圖表: ${selectedQuality}`);
+                    addLog(`📊 篩選圖表: ${SENSOR_LABEL[selectedQuality]}`);
                 } else {
                     selectedQuality = '所有';
                     addLog(`📊 重置圖表篩選`);
                 }
+                if (playPrevQuality !== null) playPrevQuality = selectedQuality;   // 輪播中自己選的，停止後以它為準
                 // 同步更新下拉選單與地圖
                 document.getElementById('quality-select').value = selectedQuality;
                 applyFilters(true);
@@ -1029,8 +1041,20 @@ function pauseAutoPlay(reason) {
     const was = check.checked;
     check.checked = false;
     document.getElementById('play-status').innerText = '輪播暫停';
+    restorePlayFilter();
     if (was && reason) addLog(`⏸️ ${reason}`);
     return was;
+}
+
+// 輪播會改濃度篩選。停止時還原成開始前的選擇，否則地圖會默默少掉一部分測站
+function restorePlayFilter() {
+    if (playPrevQuality === null) return;
+    const changed = selectedQuality !== playPrevQuality;
+    selectedQuality = playPrevQuality;
+    playPrevQuality = null;
+    currentPlayIdx = -1;
+    document.getElementById('quality-select').value = selectedQuality;
+    if (changed) applyFilters(false);   // 不運鏡，地圖留在使用者看的地方
 }
 
 // 目前縣市篩選下，各等級可畫在地圖上的測站數
@@ -1066,23 +1090,54 @@ function autoPlayStep() {
 
     const unchanged = qualityLevels[next] === selectedQuality;
     currentPlayIdx = next;
+    playPrevQuality ??= selectedQuality;
     selectedQuality = qualityLevels[next];
     const onlyOne = qualityLevels.filter(l => counts[l] > 0).length === 1;
 
     // 更新 UI
     document.getElementById('quality-select').value = selectedQuality;
-    statusEl.innerText = `巡檢中: ${selectedQuality}${onlyOne ? '（其他等級 0 站）' : ''}`;
+    statusEl.innerText = `巡檢中: ${SENSOR_LABEL[selectedQuality]}${onlyOne ? '（其他等級 0 站）' : ''}`;
     if (!unchanged) applyFilters(true); // 觸發運鏡；只剩同一等級時不重複運鏡
 }
 
 // --- 工具與輔助函式 ---
+// PM2.5 分界 (μg/m³)：環境部空氣品質指標 114 年版，也是環境部「空氣網」感測器地圖的色階。
+// 官方值取到小數一位，所以先四捨五入再分級。紅色合併官方 50.5 以上各級
+const PM25_BREAKS = [12.4, 30.4, 50.4];
 function getLevel(v) {
     if (v < 0) return '異常';
-    if (v <= 35) return '良好';
-    if (v <= 75) return '普通';
-    if (v <= 150) return '不良';
+    const r = Math.round(v * 10) / 10;
+    if (r <= PM25_BREAKS[0]) return '良好';
+    if (r <= PM25_BREAKS[1]) return '普通';
+    if (r <= PM25_BREAKS[2]) return '不良';
     return '危害';
 }
+
+// 環境部空氣品質指標的等級名稱與活動建議，逐字照官方網頁 (2026-12-30 查看)，對照檔在 02_data/aqi_advice.csv。
+// https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx
+// general：一般民眾那一欄的第 1 點；students：同一欄的第 2 點；sensitive：敏感性族群
+const ASTHMA_MAY = '具有氣喘的人可能需增加使用吸入劑的頻率。', ASTHMA = '具有氣喘的人應增加使用吸入劑的頻率。';
+const STUDENT_STOP = '學生應立即停止戶外活動，並將課程調整於室內進行。';
+const AQI_OFFICIAL = [
+    { max: 50, range: '0–50', name: '良好', dot: 'green', general: '正常戶外活動。', students: '', sensitive: ['正常戶外活動'] },
+    { max: 100, range: '51–100', name: '普通', dot: 'yellow', general: '正常戶外活動。', students: '', sensitive: ['極特殊敏感族群建議注意可能產生的咳嗽或呼吸急促症狀，但仍可正常戶外活動。'] },
+    { max: 150, range: '101–150', name: '對敏感族群不健康', dot: 'orange', general: '一般民眾如果有不適，如眼痛，咳嗽或喉嚨痛等，應該考慮減少戶外活動。', students: '學生仍可進行戶外活動，但建議減少長時間劇烈運動。',
+      sensitive: ['有心臟、呼吸道及心血管疾病患者、孩童及老年人，建議減少體力消耗活動及戶外活動，必要外出應配戴口罩。', ASTHMA_MAY] },
+    { max: 200, range: '151–200', name: '對所有族群不健康', dot: 'red', general: '一般民眾如果有不適，如眼痛，咳嗽或喉嚨痛等，應減少體力消耗，特別是減少戶外活動。', students: '學生應避免長時間劇烈運動，進行其他戶外活動時應增加休息時間。',
+      sensitive: ['有心臟、呼吸道及心血管疾病患者、孩童及老年人，建議留在室內並減少體力消耗活動，必要外出應配戴口罩。', ASTHMA_MAY] },
+    { max: 300, range: '201–300', name: '非常不健康', dot: 'red', general: '一般民眾應減少戶外活動。', students: STUDENT_STOP,
+      sensitive: ['有心臟、呼吸道及心血管疾病患者、孩童及老年人應留在室內並減少體力消耗活動，必要外出應配戴口罩。', ASTHMA] },
+    { max: Infinity, range: '301 以上', name: '危害', dot: 'red', general: '一般民眾應避免戶外活動，室內應緊閉門窗，必要外出應配戴口罩等防護用具。', students: STUDENT_STOP,
+      sensitive: ['有心臟、呼吸道及心血管疾病患者、孩童及老年人應留在室內並避免體力消耗活動，必要外出應配戴口罩。', ASTHMA] }
+];
+const NO_ADVICE = '沒有即時 AQI，不提供活動建議';
+// 沒有 AQI 時回 null
+function aqiOfficial(aqi) {
+    const v = aqi === null || aqi === undefined || aqi === '' ? NaN : Number(aqi);
+    return Number.isFinite(v) && v >= 0 ? AQI_OFFICIAL.find(a => v <= a.max) : null;
+}
+// 合併計數時用的名稱 (地圖上 151 以上同一個顏色)
+const NATIONAL_LABEL = { '良好': '良好', '普通': '普通', '不良': '對敏感族群不健康', '危害': '對所有族群不健康以上', '異常': '無即時資料' };
 
 // 取觀測時間 (毫秒)；phenomenonTime 可能是區間 "start/end"，取結束時間
 function getObsTime(item) {
@@ -1108,8 +1163,8 @@ function levelOf(raw, obsTime, now = Date.now(), limitMs = STALE_THRESHOLD_MS) {
     return getLevel(val);
 }
 
-// 國家測站等級：依環境部 AQI (0–50 良好、51–100 普通、101–150 不良、151 以上危害，
-// 不良對應官方「對敏感族群不健康」，危害合併官方 151 以上各級)；
+// 國家測站的內部等級 (決定顏色)：依環境部 AQI 0–50、51–100、101–150、151 以上分四級。
+// 畫面上的名稱一律用 AQI_OFFICIAL 的官方名稱，不寫「不良」；
 // 沒有 AQI (如設備維護) 時退回 PM2.5 門檻；過期一律異常
 function aqiLevel(aqi) {
     if (aqi <= 50) return '良好';
@@ -1332,7 +1387,7 @@ function renderNewYearCaption(nowMs) {
     if (scene && t >= 0) {
         if (!scene.real) text = '測站資料還沒載入，先放金色煙火';
         else if (t < NewYearShow.FINALE_S) text = '每一發是一座國家測站，顏色是它現在的空品';
-        else text = `此刻全台 ${scene.stations.length} 座測站：${qualityLevels.filter(l => scene.count[l]).map(l => `${l} ${scene.count[l]}`).join('、')}（${formatTW(national.latest).slice(-5)} 資料）`;
+        else text = `此刻全台 ${scene.stations.length} 座測站：${qualityLevels.filter(l => scene.count[l]).map(l => `${NATIONAL_LABEL[l]} ${scene.count[l]}`).join('、')}（${formatTW(national.latest).slice(-5)} 資料）`;
     }
     if (el.textContent !== text) el.textContent = text;
     // 放完一輪才出現；各地煙火評估的功能不在時不顯示
@@ -1466,7 +1521,15 @@ window.onload = () => {
         selectedCity = e.target.value; applyFilters(true); updateChart();
     };
     document.getElementById('quality-select').onchange = (e) => {
-        selectedQuality = e.target.value; applyFilters(true);
+        selectedQuality = e.target.value;
+        if (playPrevQuality !== null) playPrevQuality = selectedQuality;   // 輪播中自己選的，停止後以它為準
+        applyFilters(true);
+    };
+    // 輪播預設關閉；打開立刻走第一步，關掉就還原篩選
+    document.getElementById('auto-play-check').onchange = (e) => {
+        if (!e.target.checked) { pauseAutoPlay(); return; }
+        handleAutoPlay();
+        autoPlayStep();
     };
     document.getElementById('national-check').onchange = () => drawNational();
     // 定位：監聽函式固定一份，每次請求前先清掉上次沒觸發的，避免重複點擊後累積
@@ -1589,8 +1652,11 @@ window.onload = () => {
     document.getElementById('refresh-now-btn').onclick = () => {
         fetchData(); // 手動觸發重新同步
     };
-    document.getElementById('legend-trigger').onclick = () => {
-        const body = document.getElementById('legend-body');
-        body.style.display = body.style.display === 'none' ? 'block' : 'none';
+    // 圖例：手機預設收合，不蓋住地圖；電腦預設展開
+    const setLegend = open => {
+        document.getElementById('legend-window').classList.toggle('collapsed', !open);
+        document.getElementById('legend-trigger').setAttribute('aria-expanded', String(open));
     };
+    setLegend(!matchMedia('(max-width: 768px)').matches);
+    document.getElementById('legend-trigger').onclick = () => setLegend(document.getElementById('legend-window').classList.contains('collapsed'));
 };

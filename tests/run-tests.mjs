@@ -15,6 +15,7 @@ import { locateChecks } from './locate.mjs';
 import { windToolChecks } from './wind-tool.mjs';
 import { windPageChecks } from './wind-page.mjs';
 import { countyFrameChecks } from './county-frame.mjs';
+import { guideChecks } from './guide-page.mjs';
 import { newYearChecks, newYearScreenshots } from './newyear-page.mjs';
 import { rainToolChecks } from './rain-tool.mjs';
 import { rainForecastChecks } from './rain-forecast-tool.mjs';
@@ -42,15 +43,15 @@ function item(id, name, city, val, time, coord) {
 const MIXED = [
     { skip: 0, json: { value: [
         item(1, 'A 良好', '台北市', 10, FRESH),
-        item(2, 'B 普通', '台北市', 50, FRESH),
+        item(2, 'B 普通', '台北市', 20, FRESH),
         item(3, 'C 過期', '新北市', 20, STALE),
         item(4, 'D 無觀測', '新北市', undefined)
     ], '@iot.nextLink': `${API}?$top=1000&$skip=1000` } },
     { skip: 1000, json: { value: [
         item(5, 'E 負值', '桃園市', -1, FRESH),
         item(6, XSS_NAME, XSS_CITY, 160, FRESH),
-        item(7, 'G 不良', '台中市', 100, FRESH),
-        item(8, 'H 區間時間', '台中市', 30, '2026-12-12T06:00:00Z/2026-12-12T07:30:00Z')
+        item(7, 'G 不良', '台中市', 40, FRESH),
+        item(8, 'H 區間時間', '台中市', 8, '2026-12-12T06:00:00Z/2026-12-12T07:30:00Z')
     ] } }
 ];
 const EXPECTED_LEVELS = { 1: '良好', 2: '普通', 3: '異常', 4: '異常', 5: '異常', 6: '危害', 7: '不良', 8: '良好' };
@@ -98,8 +99,8 @@ try {
     {
         const html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
         const readme = await readFile(path.join(ROOT, 'README.md'), 'utf8');
-        check('index.html 標題為 v3.21.0', /<title>[^<]*v3\.21\.0<\/title>/.test(html));
-        check('README 版本與標題一致 (v3.21.0)', /^# .*v3\.21\.0/m.test(readme));
+        check('index.html 標題為 v3.22.0', /<title>[^<]*v3\.22\.0<\/title>/.test(html));
+        check('README 版本與標題一致 (v3.22.0)', /^# .*v3\.22\.0/m.test(readme));
         const sris = await cdnSriMap();
         for (const [src, hash] of Object.entries(sris)) {
             const re = new RegExp(`(?:src|href)="${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s+integrity="${hash.replace(/[+/]/g, m => '\\' + m)}"\\s+crossorigin="anonymous"`);
@@ -277,7 +278,7 @@ try {
             while (!document.getElementById('play-status').textContent.includes('巡檢中') && performance.now() < end) await new Promise(r => setTimeout(r, 20));
             const r ={ status: document.getElementById('play-status').textContent, sel: document.getElementById('quality-select').value, n: markersLayer.getLayers().length };
             document.getElementById('auto-play-check').checked = false; return r; })()`);
-        check('自動輪播切換到「良好」並篩選地圖', play.status.includes('良好') && play.sel === '良好' && play.n === 2, JSON.stringify(play));
+        check('自動輪播切換到「良好」並篩選地圖', play.status.includes('12.4 以下') && play.sel === '良好' && play.n === 2, JSON.stringify(play));
         const skip = await page.evaluate(`(() => { document.getElementById('auto-play-check').checked = true; selectedCity = '台北市'; currentPlayIdx = -1; const seq = [];
             for (let i = 0; i < 4; i++) { autoPlayStep(); seq.push(selectedQuality); }
             selectedCity = '所有'; document.getElementById('auto-play-check').checked = false; return seq; })()`);
@@ -557,7 +558,7 @@ try {
             check('國家測站：畫出 5 個黑框大圓，等級依 AQI 判定 (AQI 與 PM2.5 皆缺為異常)', v.layers === 5 && JSON.stringify(v.levels) === JSON.stringify(NAT_EXPECTED), JSON.stringify(v.levels));
             // AQI 與 PM2.5 分級不同時以 AQI 為準 (2026-12-22 大同站 PM2.5 7、AQI 53 普通卻畫綠色)
             const lv = await page.evaluate(`(() => { const t = Date.now(); const f = (aqi, val, time = t) => { const r = nationalLevel({ aqi, val, time }, t); return r.level + '/' + r.levelBasis; };
-                return [f('53', 7), f('50', 7), f('100', 80), f('101', 7), f('150', 7), f('151', 7), f('320', 7), f(null, 40), f('', 7), f(null, null), f('53', 7, t - 4 * 3600000), f('-1', 7)]; })()`);
+                return [f('53', 7), f('50', 7), f('100', 80), f('101', 7), f('150', 7), f('151', 7), f('320', 7), f(null, 20), f('', 7), f(null, null), f('53', 7, t - 4 * 3600000), f('-1', 7)]; })()`);
             check('國家測站等級：依 AQI 50／100／150 分界，無 AQI 退回 PM2.5，過期為異常',
                 JSON.stringify(lv) === JSON.stringify(['普通/AQI', '良好/AQI', '普通/AQI', '不良/AQI', '不良/AQI', '危害/AQI', '危害/AQI',
                     '普通/PM2.5，無 AQI', '良好/PM2.5，無 AQI', '異常/PM2.5，無 AQI', '異常/AQI', '良好/PM2.5，無 AQI']), JSON.stringify(lv));
@@ -598,11 +599,11 @@ try {
             await page.evaluate(`national.recs.find(r => r.id === 'moenv-63').marker.openPopup(); true`);
             await new Promise(r => setTimeout(r, 600));
             const x = await page.evaluate(`({ xss: window.__xss, imgs: document.querySelectorAll('.leaflet-popup-content img').length, text: document.querySelector('.leaflet-popup-content')?.textContent || '' })`);
-            check('國家測站彈窗：名稱含 <img onerror> 以純文字顯示，並標示來源與 AQI', x.xss === undefined && x.imgs === 0 && x.text.includes('<img src=z') && x.text.includes('環境部國家測站') && x.text.includes('AQI: 20（良好）') && x.text.includes('等級: 良好（依 AQI）') && !x.text.includes('主要污染物'), JSON.stringify(x));
+            check('國家測站彈窗：名稱含 <img onerror> 以純文字顯示，並標示來源與 AQI', x.xss === undefined && x.imgs === 0 && x.text.includes('<img src=z') && x.text.includes('環境部國家測站') && x.text.includes('AQI: 20（良好）') && x.text.includes('活動建議（環境部）：正常戶外活動。') && !x.text.includes('主要污染物'), JSON.stringify(x));
             await page.evaluate(`national.recs.find(r => r.id === 'moenv-6').marker.openPopup(); true`);
             await new Promise(r => setTimeout(r, 600));
             const pol = await page.evaluate(`document.querySelector('.leaflet-popup-content')?.textContent || ''`);
-            check('國家測站彈窗：有主要污染物時顯示', pol.includes('主要污染物: 細懸浮微粒') && pol.includes('等級: 普通（依 AQI）'), pol);
+            check('國家測站彈窗：有主要污染物時顯示', pol.includes('主要污染物: 細懸浮微粒') && pol.includes('（普通）'), pol);
 
             // 定位後的附近空品摘要 (假定位：不呼叫瀏覽器 geolocation)
             const near = await page.evaluate(`(async () => {
@@ -623,7 +624,7 @@ try {
             check('定位後縣市篩選改回「所有」（先前選了別的縣市也看得到附近測站）', near.city === '所有' && near.cs === '所有' && near.onMap === true, JSON.stringify({ city: near.city, cs: near.cs, onMap: near.onMap }));
             check('定位：重複點擊不累積監聽，成功後兩種監聽都清掉', JSON.stringify(near.listeners) === '[1,1]' && JSON.stringify(near.after) === '[0,0]', JSON.stringify([near.listeners, near.after]));
             check('定位後彈出附近空品：2 公里內非異常微型感測器中位數 (排除過期) 與最近國家測站',
-                near.text.includes('你附近的空氣') && near.text.includes('2 公里內微型感測器 2 站，PM2.5 中位數 30（良好）')
+                near.text.includes('你附近的空氣') && near.text.includes('2 公里內微型感測器 2 站，PM2.5 中位數 15 μg/m³')
                 && near.text.includes('最近國家測站：<img src=z') && near.text.includes('AQI 20，良好') && near.xss === undefined && near.imgs === 0, near.text);
 
             // 微型感測器彈窗：10 公里內有國家測站時列出對照
@@ -781,7 +782,7 @@ try {
             const state = () => ({ ...${VIEW}, btn: btn.textContent, searching: btn.classList.contains('searching'), play: document.getElementById('auto-play-check').checked,
                 status: document.getElementById('play-status').textContent, calls: geo.calls, locLogs: logs.filter(m => m.includes('定位')).length });
 
-            document.getElementById('auto-play-check').checked = true;          // 手機預設輪播開著
+            document.getElementById('auto-play-check').checked = true;          // 使用者打開了輪播
             map.setView([24.99, 121.3], 12, { animate: false });                // 輪播運鏡到桃園附近
             btn.click(); await sleep(400);
             const denied = { ...state(), summary: document.getElementById('station-status-summary').textContent };
@@ -1030,6 +1031,7 @@ try {
         await countyFrameChecks(ctx);
         await rainPageChecks(ctx);
         await newYearChecks(ctx);
+        await guideChecks({ ...ctx, url: server.url });
         const saveScreenshot = process.argv.includes('--save-screenshots')
             ? async (page, name) => writeFile(path.join(ROOT, '02_data', `screenshot_${name}.png`), await page.screenshot()) : null;
         await rainLayoutChecks({ ...ctx, saveScreenshot });
