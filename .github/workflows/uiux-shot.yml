@@ -17,9 +17,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: node tests/run-tests.mjs --save-screenshots
-      - shell: bash
-        run: mkdir -p out && cp 02_data/onboarding_check.csv 02_data/screenshot_guide_*.png out/
+      - run: node tools/uiux-shot.mjs
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

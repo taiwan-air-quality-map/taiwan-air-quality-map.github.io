@@ -19,6 +19,10 @@ for (const [n, width, height, mobile] of [['pc', 1366, 768, false], ['phone', 39
     await page.evaluate(`(() => { const r = national.recs.filter(r => +r.aqi > 0 && r.level !== '異常').sort((a, b) => b.aqi - a.aqi)[0]; window.top1 = r.id; map.setView([r.lat, r.lng], 11, { animate: false }); return true; })()`);
     await wait(2500);
     await page.evaluate(`nationalMarkers.get(top1).openPopup(); true`); await wait(2500); await shot('popup');
+    await page.evaluate(`map.closePopup(); (() => { const r = national.recs.filter(r => +r.aqi > 0).sort((a, b) => b.aqi - a.aqi)[0], p = (typeof buildNearbyPopup === 'function') ? 1 : 0; return p; })()`);
+    await page.evaluate(`AirClock.open ? (() => { nationalMarkers.get(top1).openPopup(); return true; })() : true`); await wait(1200);
+    await page.evaluate(`document.querySelector('.nat-tabs .ac-open, .ac-open')?.click(); true`); await wait(2500); await shot('clock');
+    await page.evaluate(`document.querySelector('dialog.ac-dialog[open]')?.close(); true`);
     await page.evaluate(`map.closePopup(); document.getElementById('help-btn').click(); true`); await wait(600); await shot('help');
     await page.evaluate(`document.getElementById('help').close(); if (document.getElementById('legend-trigger').getAttribute('aria-expanded') === 'false') document.getElementById('legend-trigger').click(); true`); await wait(500); await shot('legend');
     info[n] = await page.evaluate(`({ sensors: stations.size, nat: national.recs.length, latest: national.latest, levels: Object.fromEntries(qualityLevels.map(l => [l, [...stations.values()].filter(r => r.level === l).length])), old: [35, 75, 150].map(b => [...stations.values()].filter(r => r.level !== '異常' && r.val <= b).length) })`);
