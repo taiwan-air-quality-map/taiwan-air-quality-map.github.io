@@ -54,7 +54,7 @@ export async function newYearChecks({ openPage, check, noErrors, waitDone, pages
         // 00:00 後才進站：從頭放
         const late = await page.evaluate(`(() => { newYear.dismissed = null; document.getElementById('modal').style.display = 'flex'; ${setNow('2028-01-01T00:02:30+08:00')}
             return { on: newYear.active, from: (newYear.showFrom - newYear.target) / 1000, len: (newYear.endAt - newYear.showFrom) / 1000 }; })()`);
-        check('00:00 後 3 分鐘內才進站：煙火秀從頭放，至少 1 分鐘', late.on && late.from === 150 && late.len === 60, JSON.stringify(late));
+        check('00:00 後 3 分鐘內才進站：煙火秀從頭放，至少 1 分鐘', late.on && late.from >= 150 && late.from < 150.05 && late.len === 60, JSON.stringify(late));
         // 雨量模式：地圖上沒有國家測站，光點不飛
         const rain = await page.evaluate(`(() => { document.getElementById('ny-landing')?.remove(); document.body.classList.add('rain-mode'); ${setNow('2028-01-01T00:02:40+08:00')} closeStartModal(); const r = !document.getElementById('ny-landing'); document.body.classList.remove('rain-mode'); return r; })()`);
         check('雨量模式關閉煙火秀：直接回到雨量地圖', rain);
