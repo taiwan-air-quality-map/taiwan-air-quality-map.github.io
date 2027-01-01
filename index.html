@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="air-clock.css" />
     <link rel="stylesheet" href="newyear-impact.css" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"
             integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
@@ -118,6 +119,7 @@
                 <button id="refresh-now-btn" class="btn-refresh aq-only">⚡ 更新</button>
                 <button id="rain-refresh" type="button" class="btn-refresh rain-only">⚡ 更新</button>
             </div>
+            <button id="clock-near" type="button" class="ac-panel aq-only">🕐 離我最近的空氣時鐘</button>
             
             <div class="status-console">
                 <div id="station-status-summary">系統初始化完成，準備連線...</div>
@@ -164,6 +166,7 @@
     <script src="rain.js"></script>
     <script src="rose.js"></script>
     <script src="upwind.js"></script>
+    <script src="air-clock.js"></script>
     <script src="newyear-impact.js"></script>
     <script src="guide.js"></script>
 </body>

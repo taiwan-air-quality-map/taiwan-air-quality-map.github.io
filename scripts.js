@@ -864,7 +864,7 @@ function buildNearbyPopup(lat, lng) {
         lines.push(`最近國家測站：${r.name}（${formatKm(s.nat.dist)}）AQI ${r.aqi ?? '無資料'}${aqiOfficial(r.aqi) ? `，${aqiOfficial(r.aqi).name}` : ''}`);
         if (r.pollutant) lines.push(`主要污染物：${r.pollutant}`);
     }
-    return popupBox('📍 你附近的空氣', lines);
+    return AirClock.nearby(popupBox('📍 你附近的空氣', lines), lat, lng);
 }
 
 function buildPopup(rec) {

@@ -44,6 +44,7 @@ jobs:
             02_data/screenshot_national_1280.png
             02_data/screenshot_national_3*.png
             02_data/screenshot_upwind_*.png
+            02_data/screenshot_airclock_*.png
             02_data/screenshot_newyear_show_*.png
             02_data/screenshot_guide_*.png
             02_data/onboarding_check.csv
@@ -93,8 +94,9 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir _site
-          cp index.html scripts.js rain.js rose.js upwind.js styles.css newyear.js newyear-sound.js holidays.js solar-terms.js guide.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
+          cp index.html scripts.js rain.js rose.js upwind.js air-clock.js air-clock.css styles.css newyear.js newyear-sound.js holidays.js solar-terms.js guide.js newyear-impact.js newyear-impact.css newyear-impact.json newyear-wind.json _site/
           touch _site/.nojekyll
+          cp -r air-clock _site/
 
       - uses: actions/configure-pages@v5
 
