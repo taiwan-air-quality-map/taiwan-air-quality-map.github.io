@@ -23,7 +23,7 @@ const Guide = (() => {
 
     // ---- 提示 ----
     let timer = null;
-    const ready = () => $('modal').style.display === 'none' && !newYear.active && !$('help').open
+    const ready = () => $('modal').style.display === 'none' && !newYear.active && !document.querySelector('dialog[open]')
         && !document.body.classList.contains('rain-mode') && !document.body.classList.contains('nyi-open') && nationalLayer.getLayers().length > 0 && $('national-check').checked;
 
     function watch() {
