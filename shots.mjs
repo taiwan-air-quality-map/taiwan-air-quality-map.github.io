@@ -1,23 +1,16 @@
-// 改版文章配圖：用 v3.22.0 公開網站重截
+// 改版文章圖 4：提示、說明頁、圖例（公開網站 v3.22.0）
 import { mkdir, writeFile } from 'node:fs/promises';
 import { launchBrowser } from './site/tests/lib/cdp.mjs';
 await mkdir('shots', { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const b = await launchBrowser(), p = await b.newPage();
 await p.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-const shot = async n => { await writeFile(`shots/w-${n}.png`, await p.screenshot()); };
+const shot = async n => { await writeFile(`shots/x-${n}.png`, await p.screenshot()); };
 await p.goto('https://taiwan-air-quality-map.github.io/');
 await p.waitFor(`typeof nationalMarkers !== 'undefined' && nationalMarkers.has('moenv-54')`, { timeout: 40000 });
-await wait(1000); await shot('first');
-await p.evaluate(`closeStartModal(); true`); await wait(1500); await shot('open');
-console.log('RESULT title', await p.evaluate('document.title'), JSON.stringify(await p.evaluate(`({ buttons: [...document.querySelectorAll('button')].filter(x => x.offsetParent).map(x => x.innerText.trim()), text: document.body.innerText.slice(0, 1500) })`)));
-await p.evaluate(`document.getElementById('clock-near').scrollIntoView({ block: 'center' }); true`); await wait(400); await shot('panel');
-console.log('RESULT rect', JSON.stringify(await p.evaluate(`(() => { const r = e => { const x = e.getBoundingClientRect(); return [x.top, x.bottom]; }; return { near: r(document.getElementById('clock-near')), loc: r(document.getElementById('locate-btn')), city: r(document.getElementById('city-select')) }; })()`)));
-await p.conn.send('Browser.grantPermissions', { permissions: ['geolocation'] });
-await p.send('Emulation.setGeolocationOverride', { latitude: 22.6565, longitude: 120.2866, accuracy: 30 });
-await p.evaluate(`document.getElementById('clock-near').click(); true`);
-await p.waitFor(`!!document.querySelector('.ac-dialog .ac-dial')`, { timeout: 15000 }); await wait(500); await shot('near');
-await p.evaluate(`document.querySelector('.ac-dialog').close(); window.scrollTo(0, 0); { const m = nationalMarkers.get('moenv-54'); map.setView(m.getLatLng(), 12, { animate: false }); m.openPopup(); } true`);
-await p.waitFor(`!!document.querySelector('.ac-open')`); await wait(2500); await shot('popup');
-console.log('RESULT popup', JSON.stringify(await p.evaluate(`document.querySelector('.leaflet-popup-content').innerText`)), JSON.stringify(p.errors));
+await p.evaluate(`closeStartModal(); true`); await wait(2500);
+await p.evaluate(`document.querySelector('.map-floating-legend > *').click(); true`); await wait(500); await shot('legend');
+console.log('RESULT legend', JSON.stringify(await p.evaluate(`document.querySelector('.map-floating-legend').innerText`)), await p.evaluate('document.title'), await p.evaluate(`document.getElementById('auto-play-check').checked`));
+await p.evaluate(`[...document.querySelectorAll('button')].find(x => x.innerText.trim() === '?').click(); true`); await wait(700); await shot('help');
+console.log('RESULT help', JSON.stringify(await p.evaluate(`document.querySelector('dialog[open], [role=dialog]')?.innerText`)), JSON.stringify(p.errors));
 await b.close(); process.exit(0);
