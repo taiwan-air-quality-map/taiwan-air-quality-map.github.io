@@ -320,6 +320,7 @@ const Upwind = (() => {
             };
         }
         box.insertBefore(line, trendBox);
+        if (typeof AirClock === 'object') AirClock.decorate(box, trendBox, rec);   // 空氣時鐘 (air-clock.js)
         const id = siteNo(rec);
         if (localWhy(rec)) return;
         if (roses.ids) { if (roses.ids.has(id)) addTabs(box, trendBox, id); return; }
@@ -344,6 +345,7 @@ const Upwind = (() => {
         });
         buttons.forEach(([b], i) => b.setAttribute('aria-pressed', String(i === 0)));
         tabs.append(...buttons.map(([b]) => b));
+        if (typeof AirClock === 'object') AirClock.dock(box, tabs);
         box.insertBefore(tabs, trendBox);
         box.insertBefore(roseBox, trendBox.nextSibling);
     }
