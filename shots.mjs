@@ -31,3 +31,4 @@ await p.waitFor(`!!document.querySelector('.ac-open')`); await wait(2500);
 await writeFile('shots/v-popup.png', await p.screenshot());
 console.log('errors', JSON.stringify(p.errors));
 await b.close(); await server.close(); await pv.close(); process.exit(0);
+// 2027-01-01 上線前再跑一次
