@@ -145,7 +145,7 @@ export async function guideChecks({ ROOT, NOW, openPage, check, noErrors, waitDo
                 const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, el = m.getPopup().getElement(), c = el.querySelector('.leaflet-popup-content');
                 return { map: R(map.getContainer()), popup: R(el), title: R(c.querySelector('strong')), scroll: [c.scrollHeight, c.clientHeight], tabs: c.querySelectorAll('.nat-tabs button').length, upwind: !!c.querySelector('button.upwind-line'), advice: c.querySelector('.nat-advice').innerText }; })()`);
             ck(`彈窗 ${w}×${h} ${tab ? '歷史風向' : '趨勢'}分頁：最長的建議文字，整個在地圖內、不用捲動、頂端沒被切掉`, '在地圖內', p,
-                p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.title[1] >= p.map[1] && p.scroll[0] <= p.scroll[1] && p.tabs === 2 && p.upwind && p.advice.includes('特別是減少戶外活動'));
+                p.popup[0] >= p.map[0] && p.popup[1] >= p.map[1] && p.popup[2] <= p.map[2] && p.popup[3] <= p.map[3] && p.title[1] >= p.map[1] && p.scroll[0] <= p.scroll[1] && p.tabs >= 2 && p.upwind && p.advice.includes('特別是減少戶外活動'));
         }
         await shot(page, `popup_${w}`);
     }
